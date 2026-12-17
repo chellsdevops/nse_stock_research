@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">Manual review</p>
+    <h1>Pattern and growth</h1>
+    <p class="lede">Fieldnote suggests the current pattern and computes growth from the prices in your notes. You decide what to write down. Nothing is filed until you save it.</p>
+  </div>
+  <a class="button" href="/research/new">New note</a>
+</section>
+
+<section>
+  <h2>Due</h2>
+  {% if page.queue %}
+  <div class="queue">
+    {% for item in page.queue %}
+    <a class="card queue-card" href="/research/new?symbol={{ item.symbol|q }}">
+      <p class="kicker">{{ item.symbol }}</p>
+      <h3>{{ item.name }}</h3>
+      <p>{{ item.price }} · {{ item.pattern }}</p>
+      <span class="tag {{ item.state_class }}">{{ item.state }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p>Nothing is due. New names appear here until they have a first note.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Notebook</h2>
+  {% if page.entries %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Date</th>
+          <th scope="col">Name</th>
+          <th scope="col">Price</th>
+          <th scope="col">Since previous</th>
+          <th scope="col">Pattern</th>
+          <th scope="col">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for note in page.entries %}
+        <tr>
+          <th scope="row"><a href="/research/{{ note.id }}">{{ note.date }}</a></th>
+          <td><a href="/instruments/{{ note.symbol|q }}">{{ note.symbol }}</a></td>
+          <td>{{ note.price }}</td>
+          <td class="{{ note.growth_class }}">{{ note.growth }}</td>
+          <td>{{ note.pattern }}</td>
+          <td>{{ note.action }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No notes yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

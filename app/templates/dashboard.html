@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block extra_head %}{% if desk.refresh.running %}<meta http-equiv="refresh" content="8">{% endif %}{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">Research desk</p>
+    <h1>Tracked names</h1>
+    <p class="lede">The total uses quantity from the uploaded sheet times the latest price. Refresh pulls live rates, a new fundamental read, and the latest headlines.</p>
+  </div>
+  <div class="actions">
+    <form method="post" action="/refresh">
+      <button class="primary" type="submit" {% if desk.refresh.running %}disabled{% endif %}>Refresh market</button>
+    </form>
+    <form class="add" method="post" action="/instruments">
+      <label class="sr-only" for="symbol">Symbol</label>
+      <input id="symbol" name="symbol" placeholder="AAPL or RELIANCE.NS" required autocomplete="off">
+      <button type="submit">Track</button>
+    </form>
+  </div>
+</section>
+{% if desk.refresh.running %}
+<p class="banner ok">Refreshing {{ desk.refresh.done }} of {{ desk.refresh.total }}{% if desk.refresh.current %} · {{ desk.refresh.current }}{% endif %}. Prices, fundamentals, and news update as each name finishes.</p>
+{% elif desk.refresh.message %}
+<p class="banner ok">{{ desk.refresh.message }}</p>
+{% endif %}
+
+{% if desk.totals %}
+<section class="totals">
+  {% for total in desk.totals %}
+  <article class="card total-card">
+    <p class="kicker">Total market value</p>
+    <p class="proj-base">{{ total.value }}</p>
+    {% if total.file %}
+    <p>Sheet value {{ total.file }} <span class="{{ total.gap_class }}">{{ total.gap }}</span></p>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if desk.count %}
+<div class="section-head">
+  <p class="status-line">
+    {{ desk.count }} tracked.
+    {% if desk.needs_note %}{{ desk.needs_note }} still need a first note.{% endif %}
+    {% if desk.overdue %}{{ desk.overdue }} overdue.{% endif %}
+  </p>
+  <form class="order" method="get" action="/">
+    <label>Order by
+      <select name="sort" onchange="this.form.submit()">
+        {% for option in desk.sort_options %}
+        <option value="{{ option.key }}" {% if desk.sort == option.key %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Direction
+      <select name="direction" onchange="this.form.submit()">
+        <option value="desc" {% if desk.direction == "desc" %}selected{% endif %}>High to low</option>
+        <option value="asc" {% if desk.direction == "asc" %}selected{% endif %}>Low to high</option>
+      </select>
+    </label>
+  </form>
+</div>
+<div class="table-wrap">
+  <table class="desk">
+    <thead>
+      <tr>
+        <th scope="col"><a href="/?sort=symbol&direction={{ 'asc' if desk.sort == 'symbol' and desk.direction == 'desc' else 'desc' }}">Symbol{% if desk.sort == 'symbol' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
+        <th scope="col">Qty</th>
+        <th scope="col">Last</th>
+        <th scope="col"><a href="/?sort=value&direction={{ 'asc' if desk.sort == 'value' and desk.direction == 'desc' else 'desc' }}">Value{% if desk.sort == 'value' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
+        <th scope="col"><a href="/?sort=change&direction={{ 'asc' if desk.sort == 'change' and desk.direction == 'desc' else 'desc' }}">Day{% if desk.sort == 'change' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
+        <th scope="col"><a href="/?sort=trend&direction={{ 'asc' if desk.sort == 'trend' and desk.direction == 'desc' else 'desc' }}">Trend{% if desk.sort == 'trend' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
+        <th scope="col"><a href="/?sort=quality&direction={{ 'asc' if desk.sort == 'quality' and desk.direction == 'desc' else 'desc' }}">Quality{% if desk.sort == 'quality' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
+        <th scope="col"><a href="/?sort=score&direction={{ 'asc' if desk.sort == 'score' and desk.direction == 'desc' else 'desc' }}">Trend score{% if desk.sort == 'score' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
+        <th scope="col"><a href="/?sort=projection&direction={{ 'asc' if desk.sort == 'projection' and desk.direction == 'desc' else 'desc' }}">90-session{% if desk.sort == 'projection' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
+        <th scope="col">Review</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in desk.rows %}
+      <tr>
+        <th scope="row">
+          <a href="/instruments/{{ row.symbol|q }}">{{ row.symbol }}</a>
+          <span>{{ row.name }}</span>
+        </th>
+        <td>{{ row.quantity }}</td>
+        <td>{{ row.price }}</td>
+        <td>{{ row.value }}</td>
+        <td class="{{ row.change_class }}">{{ row.change }}</td>
+        <td class="{{ row.trend_class }}">{{ row.trend }}{% if row.pattern != '—' %}<span>{{ row.pattern }}</span>{% endif %}</td>
+        <td>{{ row.fund }}</td>
+        <td>{{ row.tech }}</td>
+        <td class="{{ row.projection_class }}">{{ row.projection }}</td>
+        <td><span class="tag {{ row.review_class }}">{{ row.review }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<section>
+  <div class="section-head">
+    <div>
+      <p class="kicker">Notifications</p>
+      <h2>Latest news</h2>
+    </div>
+  </div>
+  {% if desk.news %}
+  <ul class="news">
+    {% for item in desk.news %}
+    <li>
+      <a href="{{ item.url }}" rel="noreferrer">{{ item.title }}</a>
+      <span>{{ item.symbol }}{% if item.publisher %} · {{ item.publisher }}{% endif %} · {{ item.when }}</span>
+      {% if item.summary %}<p>{{ item.summary }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No headlines stored yet. Refresh the market to load them.</p>
+  {% endif %}
+</section>
+{% else %}
+<section class="empty">
+  <h2>The desk is empty</h2>
+  <p>Track a symbol to pull two years of daily prices, score the latest fundamentals and the price structure, and save a 30, 90, and 180 session scenario.</p>
+</section>
+{% endif %}
+{% endblock %}

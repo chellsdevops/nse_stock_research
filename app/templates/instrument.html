@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">{{ item.exchange or "Unlisted exchange" }}{% if item.sector %} · {{ item.sector }}{% endif %}{% if item.currency %} · {{ item.currency }}{% endif %}</p>
+    <h1>{{ item.name }}</h1>
+    <p class="symbol-line">{{ item.symbol }}{% if item.industry %} · {{ item.industry }}{% endif %}</p>
+    <p class="price-line">
+      <strong>{{ item.price }}</strong>
+      <span class="{{ item.change_class }}">{{ item.change }}</span>
+      <span class="muted">{{ item.as_of }} · adjusted for splits and dividends</span>
+    </p>
+  </div>
+  <div class="actions">
+    <form method="post" action="/instruments/{{ item.symbol|q }}/refresh">
+      <button class="primary" type="submit">Refresh prices</button>
+    </form>
+    <form method="post" action="/instruments/{{ item.symbol|q }}/crawl">
+      <button type="submit">Read company page</button>
+    </form>
+    <a class="button" href="/research/new?symbol={{ item.symbol|q }}">Record research</a>
+  </div>
+</section>
+{% if item.technical %}
+<p class="trend-line {{ item.technical.trend|lower }}">Trend: {{ item.technical.trend }} · {{ item.technical.pattern }}. {{ item.technical.notes }}</p>
+{% endif %}
+{% if item.crawl_error %}<p class="banner warn">{{ item.crawl_error }}</p>{% endif %}
+<p class="muted slim">Last refresh {{ item.refreshed }}. Daily bars are replaced on refresh. Scores, scenarios, uploads, and notes are kept.</p>
+
+{% if item.has_data %}
+<section class="card chart-card">
+  <div class="chart">{{ item.chart_svg | safe }}</div>
+</section>
+{% else %}
+<section class="empty">
+  <h2>No prices stored yet</h2>
+  <p>Refresh to pull the series. If the symbol is valid but the feed is quiet, you can still upload figures and write a note with a price you enter yourself.</p>
+</section>
+{% endif %}
+
+<section class="split">
+  <article class="card">
+    <header class="card-head">
+      <div>
+        <p class="kicker">Technical</p>
+        <h2>Price structure</h2>
+      </div>
+      {% if item.technical and item.technical.score is not none %}
+      <div class="score" style="--p: {{ item.technical.score }}"><span>{{ item.technical.score }}</span></div>
+      {% else %}
+      <div class="score empty"><span>—</span></div>
+      {% endif %}
+    </header>
+    <p class="help">Trend score measures how strongly the recent structure agrees. A high score is not a buy rating.</p>
+    {% if item.technical %}
+    <p class="summary"><strong>{{ item.technical.trend }} · {{ item.technical.pattern }}.</strong> {{ item.technical.notes }}</p>
+    <p class="muted slim">Saved {{ item.technical.as_of }}</p>
+    <ul class="factors">
+      {% for factor in item.technical.factors %}
+      <li class="{{ factor.mark }}"><strong>{{ factor.label }}</strong><span>{{ factor.detail }}</span></li>
+      {% endfor %}
+    </ul>
+    <dl class="facts">
+      {% for row in item.technical.rows %}
+      <div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>
+      {% endfor %}
+    </dl>
+    {% else %}
+    <p>No technical snapshot yet.</p>
+    {% endif %}
+  </article>
+
+  <article class="card">
+    <header class="card-head">
+      <div>
+        <p class="kicker">Fundamental</p>
+        <h2>Business checklist</h2>
+      </div>
+      {% if item.fundamental and item.fundamental.score is not none %}
+      <div class="score" style="--p: {{ item.fundamental.score }}"><span>{{ item.fundamental.score }}</span></div>
+      {% else %}
+      <div class="score empty"><span>—</span></div>
+      {% endif %}
+    </header>
+    <p class="help">Quality score uses only the figures that were available. Missing data is skipped.</p>
+    {% if item.fundamental %}
+    <p class="summary">{{ item.fundamental.summary }}</p>
+    <p class="muted slim">{{ item.fundamental.source }} · {{ item.fundamental.as_of }}</p>
+    <ul class="factors">
+      {% for factor in item.fundamental.factors %}
+      <li class="{{ factor.mark }}"><strong>{{ factor.label }}</strong><span>{{ factor.detail }}</span></li>
+      {% endfor %}
+    </ul>
+    <dl class="facts">
+      {% for row in item.fundamental.rows %}
+      <div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>
+      {% endfor %}
+    </dl>
+    {% else %}
+    <p>No fundamental snapshot yet. Use Read company page for an NSE or BSE name.</p>
+    {% endif %}
+  </article>
+</section>
+
+{% if item.fundamental and (item.fundamental.insights.pros or item.fundamental.insights.cons or item.fundamental.sections) %}
+<section>
+  <div class="section-head">
+    <div>
+      <p class="kicker">Crawled</p>
+      <h2>Company page</h2>
+    </div>
+    {% if item.fundamental.source_url %}<a href="{{ item.fundamental.source_url }}" rel="noreferrer">Source</a>{% endif %}
+  </div>
+  {% if item.fundamental.insights.pros or item.fundamental.insights.cons %}
+  <section class="split">
+    <article class="card">
+      <h2>Pros</h2>
+      {% if item.fundamental.insights.pros %}
+      <ul class="plain">{% for line in item.fundamental.insights.pros %}<li>{{ line }}</li>{% endfor %}</ul>
+      {% else %}<p>None listed.</p>{% endif %}
+    </article>
+    <article class="card">
+      <h2>Cons</h2>
+      {% if item.fundamental.insights.cons %}
+      <ul class="plain">{% for line in item.fundamental.insights.cons %}<li>{{ line }}</li>{% endfor %}</ul>
+      {% else %}<p>None listed.</p>{% endif %}
+    </article>
+  </section>
+  {% endif %}
+  {% if item.fundamental.ratios %}
+  <article class="card">
+    <h2>Quoted ratios</h2>
+    <dl class="facts">
+      {% for row in item.fundamental.ratios %}
+      <div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>
+      {% endfor %}
+    </dl>
+  </article>
+  {% endif %}
+  {% for section in item.fundamental.sections %}
+  <article class="card">
+    <h2>{{ section.title }}</h2>
+    {% if section.note %}<p class="muted slim">{{ section.note }}</p>{% endif %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Line</th>
+            {% for header in section.headers %}<th scope="col">{{ header }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for line in section.rows %}
+          <tr>
+            <th scope="row">{{ line.label }}</th>
+            {% for value in line["values"] %}<td>{{ value }}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section>
+  <div class="section-head">
+    <p class="kicker">Projection</p>
+    <h2>Scenario range</h2>
+  </div>
+  <p class="help">A lognormal band from recent drift, a growth prior, and a small pattern nudge. Input coverage describes how much history and fundamentals went in. It is not the chance of profit.</p>
+  {% if item.projections %}
+  <div class="proj-grid">
+    {% for card in item.projections %}
+    <article class="card">
+      <p class="kicker">{{ card.label }}</p>
+      <p class="proj-base {{ card.ret_class }}">{{ card.ret }}</p>
+      <p class="proj-price">Base {{ card.base }}</p>
+      <div class="range" aria-hidden="true">
+        <i class="spot" style="left: {{ card.spot_pos }}%"></i>
+        <i class="base" style="left: {{ card.base_pos }}%"></i>
+      </div>
+      <p class="range-labels"><span>{{ card.bear }}</span><span>{{ card.bull }}</span></p>
+      {% if card.outside %}<p class="muted slim">The last price sits outside this one-standard-deviation band.</p>{% endif %}
+      <p class="slim">Drift {{ card.drift }} · vol {{ card.vol }} · coverage {{ card.coverage }}</p>
+      <p>{{ card.narrative }}</p>
+      <details>
+        <summary>Assumptions</summary>
+        <dl class="facts">
+          {% for row in card.assumptions %}
+          <div><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>
+          {% endfor %}
+        </dl>
+      </details>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p>No scenario stored yet.</p>
+  {% endif %}
+</section>
+
+{% if item.recent_bars %}
+<section>
+  <h2>Latest sessions</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th scope="col">Date</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th></tr>
+      </thead>
+      <tbody>
+        {% for bar in item.recent_bars %}
+        <tr>
+          <th scope="row">{{ bar.date }}</th>
+          <td>{{ bar.open }}</td><td>{{ bar.high }}</td><td>{{ bar.low }}</td><td>{{ bar.close }}</td><td>{{ bar.volume }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section>
+  <div class="section-head">
+    <p class="kicker">Notifications</p>
+    <h2>Latest news</h2>
+  </div>
+  {% if item.news %}
+  <ul class="news">
+    {% for story in item.news %}
+    <li>
+      <a href="{{ story.url }}" rel="noreferrer">{{ story.title }}</a>
+      <span>{% if story.publisher %}{{ story.publisher }} · {% endif %}{{ story.when }}</span>
+      {% if story.summary %}<p>{{ story.summary }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No headlines stored yet. Refresh prices to load them.</p>
+  {% endif %}
+</section>
+
+<section class="split">
+  <article class="card">
+    <h2>Research on this name</h2>
+    {% if item.research %}
+    <ul class="plain">
+      {% for note in item.research %}
+      <li>
+        <a href="/research/{{ note.id }}">{{ note.date }}</a>
+        · {{ note.pattern }} · {{ note.action }}
+        · <span class="{{ note.growth_class }}">{{ note.growth }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>No manual review yet. The queue treats that as a first note due.</p>
+    {% endif %}
+  </article>
+  <article class="card">
+    <h2>Linked files</h2>
+    {% if item.documents %}
+    <ul class="plain">
+      {% for doc in item.documents %}
+      <li><a href="/documents/{{ doc.id }}">{{ doc.name }}</a> · {{ doc.status }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>No upload is linked. <a href="/upload">Add a workbook or PDF</a>.</p>
+    {% endif %}
+  </article>
+</section>
+
+<section class="split">
+  <article class="card">
+    <h2>Saved fundamental runs</h2>
+    {% if item.fund_history %}
+    <ul class="plain">
+      {% for row in item.fund_history %}
+      <li>{{ row.when }} · {{ row.score }} · {{ row.source }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}<p>None yet.</p>{% endif %}
+  </article>
+  <article class="card">
+    <h2>Saved technical runs</h2>
+    {% if item.tech_history %}
+    <ul class="plain">
+      {% for row in item.tech_history %}
+      <li>{{ row.when }} · {{ row.score }} · {{ row.pattern }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}<p>None yet.</p>{% endif %}
+  </article>
+  <article class="card">
+    <h2>Saved 90-session scenarios</h2>
+    {% if item.projection_history %}
+    <ul class="plain">
+      {% for row in item.projection_history %}
+      <li>{{ row.when }} · {{ row.base }} · <span class="{{ row.ret_class }}">{{ row.ret }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p>None yet.</p>{% endif %}
+  </article>
+</section>
+
+<section class="card">
+  <h2>Review cadence</h2>
+  <form class="stack" method="post" action="/instruments/{{ item.symbol|q }}/settings">
+    <label>Days between notes
+      <input type="number" name="review_interval_days" min="7" max="365" value="{{ item.interval }}" required>
+    </label>
+    <label>Desk notes
+      <textarea name="notes" rows="3">{{ item.notes }}</textarea>
+    </label>
+    <button class="primary" type="submit">Save settings</button>
+  </form>
+</section>
+
+<form class="danger-row" method="post" action="/instruments/{{ item.symbol|q }}/delete" onsubmit="return confirm('Remove this name, its prices, scores, scenarios, and research notes? Uploaded files stay in the library.');">
+  <button class="danger" type="submit">Remove {{ item.symbol }}</button>
+</form>
+{% endblock %}

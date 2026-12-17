@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">Manual review</p>
+    <h1>Record a note</h1>
+  </div>
+</section>
+
+{% if not form.instruments %}
+<section class="empty">
+  <h2>Track a name first</h2>
+  <p>Research notes belong to a symbol already on the desk.</p>
+</section>
+{% else %}
+{% if not form.selected %}
+<form class="add" method="get" action="/research/new">
+  <label class="sr-only" for="pick">Symbol</label>
+  <select id="pick" name="symbol" required>
+    <option value="" disabled selected>Choose a symbol</option>
+    {% for item in form.instruments %}
+    <option value="{{ item.symbol }}">{{ item.symbol }} · {{ item.name }}</option>
+    {% endfor %}
+  </select>
+  <button class="primary" type="submit">Open</button>
+</form>
+{% else %}
+{% set preview = form.preview %}
+<section class="card callout">
+  <p><strong>Detected pattern:</strong> {{ preview.detected_label }}</p>
+  <p>{{ preview.detected_notes }}</p>
+  {% if preview.prior_pattern %}<p>Previous recorded pattern: {{ preview.prior_pattern }}.</p>{% endif %}
+  <p data-growth-out>{{ preview.growth_text }}</p>
+</section>
+
+<form class="stack card" method="post" action="/research" data-growth data-prior="{{ preview.prior }}" data-first="{{ preview.first }}">
+  <input type="hidden" name="symbol" value="{{ form.selected }}">
+  <div class="pair">
+    <label>Date
+      <input type="date" name="researched_on" value="{{ form.today }}" required>
+    </label>
+    <label>Price
+      <input name="price" value="{{ preview.price }}" inputmode="decimal" required>
+    </label>
+  </div>
+  <div class="pair">
+    <label>Pattern you are recording
+      <select name="pattern">
+        {% for pattern in form.patterns %}
+        <option value="{{ pattern.code }}" {% if pattern.code == preview.detected %}selected{% endif %}>{{ pattern.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Next review
+      <input type="date" name="next_review_on" value="{{ preview.next_review }}" required>
+    </label>
+  </div>
+  <label>Why this pattern
+    <input name="pattern_note" maxlength="1000" placeholder="Optional. What you see that the rule missed.">
+  </label>
+  <label>Thesis
+    <textarea name="thesis" rows="4" placeholder="What has to stay true."></textarea>
+  </label>
+  <label>What would make you change your mind
+    <textarea name="risks" rows="3"></textarea>
+  </label>
+  <div class="pair">
+    <label>Conviction
+      <select name="conviction">
+        {% for n in [1, 2, 3, 4, 5] %}
+        <option value="{{ n }}" {% if n == 3 %}selected{% endif %}>{{ n }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Action
+      <select name="action">
+        {% for code, label in actions %}
+        <option value="{{ code }}" {% if code == "watch" %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <button class="primary" type="submit">Save note</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

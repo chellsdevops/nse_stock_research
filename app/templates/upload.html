@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">Library</p>
+    <h1>Upload filings and sheets</h1>
+    <p class="lede">Bring in an Excel workbook or a PDF. Fieldnote keeps the file and pulls out symbols, tables, and labeled figures you can save onto a tracked name.</p>
+  </div>
+  <a class="button" href="/upload/template">Download template</a>
+</section>
+
+<section class="card">
+  <form method="post" action="/upload" enctype="multipart/form-data" class="stack">
+    <div class="drop" data-drop>
+      <label class="sr-only" for="file">Workbook or PDF</label>
+      <input id="file" type="file" name="file" accept=".xls,.xlsx,.pdf" required>
+      <p data-file-label>Drop an .xls, .xlsx, or .pdf here, or choose a file.</p>
+      <p class="muted slim">Up to 15 MB. Expected columns include symbol, period, revenue, eps, pe, revenue_growth, roe, profit_margin, debt_to_equity, and price.</p>
+    </div>
+    <label>Attach to a tracked name
+      <select name="instrument_id">
+        <option value="">Detect from the file</option>
+        {% for item in instruments %}
+        <option value="{{ item.id }}">{{ item.symbol }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="primary" type="submit">Store file</button>
+  </form>
+</section>
+
+<section>
+  <div class="section-head">
+    <h2>Recent files</h2>
+    <a href="/documents">Whole library</a>
+  </div>
+  {% if documents %}
+  <ul class="plain">
+    {% for doc in documents %}
+    <li><a href="/documents/{{ doc.id }}">{{ doc.original_name }}</a> · {{ doc.parse_status }} · {{ doc.uploaded_at|stamp }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No files yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

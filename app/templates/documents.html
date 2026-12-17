@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">Library</p>
+    <h1>Stored files</h1>
+  </div>
+  <a class="button" href="/upload">Upload another</a>
+</section>
+{% if documents %}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">File</th>
+        <th scope="col">Status</th>
+        <th scope="col">Size</th>
+        <th scope="col">Stored</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for doc in documents %}
+      <tr>
+        <th scope="row"><a href="/documents/{{ doc.id }}">{{ doc.original_name }}</a></th>
+        <td>{{ doc.parse_status }}</td>
+        <td>{{ doc.byte_size|compact }}</td>
+        <td>{{ doc.uploaded_at|stamp }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<section class="empty"><h2>No files yet</h2><p>Upload a workbook or PDF from the upload page.</p></section>
+{% endif %}
+{% endblock %}

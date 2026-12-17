@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">{{ note.date }} · conviction {{ note.conviction }}/5 · {{ note.action }}</p>
+    <h1>{{ note.name }}</h1>
+    <p class="symbol-line"><a href="/instruments/{{ note.symbol|q }}">{{ note.symbol }}</a></p>
+  </div>
+  <a class="button" href="/research/new?symbol={{ note.symbol|q }}">Write the next note</a>
+</section>
+
+<section class="split">
+  <article class="card">
+    <h2>Growth</h2>
+    <p class="proj-price">Price recorded {{ note.price_full }}</p>
+    <p>Previous note {{ note.prior_full }}</p>
+    <p class="{{ note.growth_class }}">Since previous: {{ note.growth }}</p>
+    {% if note.show_since_first %}<p class="{{ note.since_first_class }}">Since the first note: {{ note.since_first }}</p>{% endif %}
+    {% if note.growth == "—" %}<p class="muted">This is the first note, so growth starts at the next review.</p>{% endif %}
+  </article>
+  <article class="card">
+    <h2>Pattern</h2>
+    <p><strong>Recorded:</strong> {{ note.recorded_pattern }}</p>
+    <p><strong>Detected at the time:</strong> {{ note.detected }}</p>
+    {% if note.changed %}<p>You recorded a different pattern than the rule suggested.</p>{% endif %}
+    {% if note.pattern_note %}<p>{{ note.pattern_note }}</p>{% endif %}
+    <p class="muted slim">Next review {{ note.next_review }} · written {{ note.written }}</p>
+  </article>
+</section>
+
+{% if note.thesis %}
+<section class="card">
+  <h2>Thesis</h2>
+  <p class="prose">{{ note.thesis }}</p>
+</section>
+{% endif %}
+{% if note.risks %}
+<section class="card">
+  <h2>What would change this</h2>
+  <p class="prose">{{ note.risks }}</p>
+</section>
+{% endif %}
+{% endblock %}

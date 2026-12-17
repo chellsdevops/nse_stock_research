@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="empty">
+  <p class="kicker">PostgreSQL</p>
+  <h1>The database is not reachable</h1>
+  <p>Fieldnote stores prices, scores, scenarios, files, and research notes in PostgreSQL at {{ target }}.</p>
+  <p>From the project folder, start the bundled database:</p>
+  <pre class="excerpt">docker compose up -d</pre>
+  <p>Then reload this page. Tables are created on the first successful connection. If you already run PostgreSQL, set <code>DATABASE_URL</code> in a <code>.env</code> file. See <code>.env.example</code>.</p>
+  {% if message %}<p class="muted">{{ message }}</p>{% endif %}
+</section>
+{% endblock %}

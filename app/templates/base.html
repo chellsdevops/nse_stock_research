@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · Fieldnote</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <header class="top">
+    <div class="bar">
+      <a class="brand" href="/">
+        <span class="mark" aria-hidden="true"></span>
+        <span>Fieldnote</span>
+      </a>
+      <nav class="nav">
+        <a href="/" {% if nav == "desk" %}aria-current="page"{% endif %}>Desk</a>
+        <a href="/upload" {% if nav == "upload" %}aria-current="page"{% endif %}>Upload</a>
+        <a href="/research" {% if nav == "research" %}aria-current="page"{% endif %}>Research</a>
+      </nav>
+    </div>
+  </header>
+  <main class="page">
+    {% if request.query_params.get('msg') %}
+    <p class="banner ok">{{ request.query_params.get('msg') }}</p>
+    {% endif %}
+    {% if request.query_params.get('err') %}
+    <p class="banner bad">{{ request.query_params.get('err') }}</p>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="foot">
+    <p>Fieldnote stores prices, checklist scores, scenarios, uploads, and the notes you write. Nothing here is a recommendation to buy or sell.</p>
+  </footer>
+  <script src="/static/app.js"></script>
+</body>
+</html>

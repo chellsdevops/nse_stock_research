@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block extra_head %}
+{% if doc.scan_running %}<meta http-equiv="refresh" content="5">{% endif %}
+{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">{{ doc.status }} · {{ doc.size }} · {{ doc.uploaded }}</p>
+    <h1>{{ doc.name }}</h1>
+  </div>
+  <form method="post" action="/documents/{{ doc.id }}/delete" onsubmit="return confirm('Delete this file from the library?');">
+    <button class="danger" type="submit">Delete file</button>
+  </form>
+</section>
+
+{% if doc.error %}<p class="banner bad">{{ doc.error }}</p>{% endif %}
+{% for warning in doc.warnings %}<p class="banner warn">{{ warning }}</p>{% endfor %}
+
+{% if doc.holding_count or doc.symbols %}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <p class="kicker">File scan</p>
+      <h2>Price, fundamentals, and trend</h2>
+    </div>
+    <form method="post" action="/documents/{{ doc.id }}/scan">
+      <button class="primary" type="submit" {% if doc.scan_running %}disabled{% endif %}>Scan every name</button>
+    </form>
+  </div>
+  <p class="help">
+    {% if doc.holding_count %}{{ doc.holding_count }} names are in this file.{% else %}Symbols found in the file can be scanned.{% endif %}
+    Each name is matched to a Yahoo listing, then the latest price, quality score, and trend are saved.
+  </p>
+  {% if doc.scan_running %}
+  <p class="banner ok">Scanning {{ doc.scan_progress }}{% if doc.scan_current %} · {{ doc.scan_current }}{% endif %}. This page refreshes on its own.</p>
+  {% endif %}
+  {% if doc.scan_rows %}
+  <p>
+    File value {{ doc.scan_summary.file_total }}.
+    Live value {{ doc.scan_summary.market_total }}
+    <span class="{{ doc.scan_summary.gap_class }}">({{ doc.scan_summary.gap }})</span>.
+    {{ doc.scan_summary.ahead }} above the file price, {{ doc.scan_summary.behind }} below.
+    {{ doc.scan_summary.scanned }} scanned{% if doc.scan_summary.unresolved %}, {{ doc.scan_summary.unresolved }} unmatched{% endif %}{% if doc.scan_summary.failed %}, {{ doc.scan_summary.failed }} failed{% endif %}.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Company</th>
+          <th scope="col">Listing</th>
+          <th scope="col">Qty</th>
+          <th scope="col">File price</th>
+          <th scope="col">Market</th>
+          <th scope="col">Vs file</th>
+          <th scope="col">Quality</th>
+          <th scope="col">Trend</th>
+          <th scope="col">Pattern</th>
+          <th scope="col">90-session</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in doc.scan_rows %}
+        <tr>
+          <th scope="row">{{ row.name }}{% if row.error %}<span>{{ row.error }}</span>{% elif row.weak %}<span>Check the match: {{ row.matched_name }}</span>{% endif %}</th>
+          <td>{% if row.symbol %}<a href="/instruments/{{ row.symbol|q }}">{{ row.symbol }}</a>{% else %}—{% endif %}</td>
+          <td>{{ row.qty }}</td>
+          <td>{{ row.file_price }}</td>
+          <td>{{ row.live }}</td>
+          <td class="{{ row.gap_class }}">{{ row.gap }}</td>
+          <td>{{ row.quality }}</td>
+          <td>{{ row.trend }}</td>
+          <td>{{ row.pattern }}</td>
+          <td class="{{ row.projection_class }}">{{ row.projection }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if doc.symbols %}
+<p>Symbols found: {% for symbol in doc.symbols %}<strong>{{ symbol }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
+{% if doc.untracked %}
+<form class="inline" method="post" action="/instruments">
+  <input type="hidden" name="symbol" value="{{ doc.untracked[0] }}">
+  <input type="hidden" name="next" value="/documents/{{ doc.id }}">
+  <button class="button" type="submit">Track {{ doc.untracked[0] }}</button>
+</form>
+<p class="muted slim">Only the first untracked symbol is sent. Track the others from the desk if the file lists more than one.</p>
+{% endif %}
+
+<section class="card">
+  <h2>Save figures onto a name</h2>
+  <p class="help">Ratios such as ROE, margins, growth, and dividend yield are decimals: 0.15 means 15%. A trailing % sign is converted. Other fields are taken as written.</p>
+  {% if doc.conversions %}
+  <p class="muted">Converted from the file: {{ doc.conversions|join("; ") }}.</p>
+  {% endif %}
+  {% if doc.instruments %}
+  <form method="post" action="/documents/{{ doc.id }}/save" class="grid-form">
+    <label class="wide">Tracked name
+      <select name="instrument_id" required>
+        <option value="" disabled {% if not doc.linked_id %}selected{% endif %}>Choose</option>
+        {% for item in doc.instruments %}
+        <option value="{{ item.id }}" {% if item.id == doc.linked_id %}selected{% endif %}>{{ item.symbol }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% for field in doc.fields %}
+    <label>{{ field.label }}
+      <input name="{{ field.name }}" value="{{ field.value }}" inputmode="decimal">
+    </label>
+    {% endfor %}
+    <button class="primary wide" type="submit">Save fundamental snapshot</button>
+  </form>
+  {% else %}
+  <p>Track a symbol on the desk first, then come back to attach these figures.</p>
+  {% endif %}
+</section>
+
+{% if doc.facts %}
+<section>
+  <h2>Extracted facts</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th scope="col">Symbol</th><th scope="col">Metric</th><th scope="col">Value</th><th scope="col">Unit</th><th scope="col">Period</th><th scope="col">Source</th></tr>
+      </thead>
+      <tbody>
+        {% for fact in doc.facts %}
+        <tr>
+          <th scope="row">{{ fact.symbol or "—" }}</th>
+          <td>{{ fact.metric }}</td>
+          <td>{{ fact.value }}</td>
+          <td>{{ fact.unit }}</td>
+          <td>{{ fact.period or "—" }}</td>
+          <td>{{ fact.source }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if doc.facts_truncated %}<p class="muted">{{ doc.facts_truncated }} more facts are stored and not shown here.</p>{% endif %}
+</section>
+{% endif %}
+
+{% for sheet in doc.sheets %}
+<section>
+  <h2>{{ sheet.name }}</h2>
+  <p class="muted slim">Showing {{ sheet.shown }} of {{ sheet.total }} rows.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>{% for column in sheet.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in sheet.rows %}
+        <tr>{% for column in sheet.columns %}<td>{{ row[column] }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endfor %}
+
+{% if doc.excerpt %}
+<section class="card">
+  <h2>Text excerpt</h2>
+  <pre class="excerpt">{{ doc.excerpt }}</pre>
+</section>
+{% endif %}
+{% endblock %}
