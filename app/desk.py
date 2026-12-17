@@ -30,6 +30,7 @@ from app.present import (
     stamp_dt,
 )
 from app.services.charts import price_chart
+from app.services.statements import read_balance_sheet
 from app.services.desk_refresh import refresh_status
 from app.services.documents import suggest_fundamentals
 from app.services.fundamentals import SNAPSHOT_FIELDS
@@ -601,6 +602,8 @@ def _fundamental_block(snapshot: FundamentalSnapshot | None) -> dict | None:
     if snapshot is None:
         return None
     raw = snapshot.raw or {}
+    sections = raw.get("sections") or []
+    balance = next((section for section in sections if section.get("title") == "Balance sheet"), None)
     return {
         "score": snapshot.score,
         "summary": snapshot.summary,
@@ -611,7 +614,8 @@ def _fundamental_block(snapshot: FundamentalSnapshot | None) -> dict | None:
         "factors": snapshot.factors or [],
         "ratios": [{"label": label, "value": value} for label, value in (raw.get("ratios") or {}).items()],
         "insights": raw.get("insights") or {"pros": [], "cons": []},
-        "sections": raw.get("sections") or [],
+        "sections": sections,
+        "balance": read_balance_sheet(balance),
     }
 
 

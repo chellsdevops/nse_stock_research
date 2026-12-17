@@ -102,6 +102,39 @@
   </article>
 </section>
 
+{% if item.fundamental and item.fundamental.balance %}
+<section>
+  <div class="section-head">
+    <div>
+      <p class="kicker">Balance sheet</p>
+      <h2>Last four published periods</h2>
+    </div>
+  </div>
+  <p class="help">{{ item.fundamental.balance.note }}</p>
+  <p class="summary">{{ item.fundamental.balance.summary }}</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Line</th>
+          {% for header in item.fundamental.balance.headers %}<th scope="col">{{ header }}</th>{% endfor %}
+          <th scope="col">Change</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in item.fundamental.balance.lines %}
+        <tr>
+          <th scope="row">{{ line.label }}</th>
+          {% for value in line["values"] %}<td>{{ value }}</td>{% endfor %}
+          <td>{{ line.change }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
 {% if item.fundamental and (item.fundamental.insights.pros or item.fundamental.insights.cons or item.fundamental.sections) %}
 <section>
   <div class="section-head">

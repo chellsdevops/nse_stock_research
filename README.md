@@ -32,6 +32,8 @@ Opening a name shows the latest price, the trend and pattern, a two-year chart w
 
 That company read uses the consolidated Screener page when one exists, then the standalone page. It keeps quoted ratios, pros and cons, and the recent quarterly, profit-and-loss, balance-sheet, cash-flow, ratio, and shareholding tables. A read from the same day is reused. **Read company page** forces a fresh copy. Figures the page does not include are kept from the previous snapshot.
 
+The balance sheet on that page is read across the last four published columns. The reading compares reserves, borrowings, and total assets from the earliest column to the latest, then states latest borrowings against equity capital plus reserves and fixed assets as a share of total assets. Those columns are year-ends plus a later interim when one exists. They are not four consecutive quarters.
+
 ## What a price refresh stores
 
 - Adjusted daily bars for about two years. Bars are replaced on the next refresh. Snapshots, projections, uploads, and notes are kept.
