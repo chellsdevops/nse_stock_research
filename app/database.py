@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine.url import make_url
 from sqlalchemy.orm import sessionmaker
 
 from app.config import DATABASE_URL
-from app.models import Base
+from app.models import Base, Document, UploadSet
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -43,7 +43,32 @@ def init_db() -> None:
     if _ready:
         return
     Base.metadata.create_all(bind=engine)
+    _ensure_upload_schema()
     _ready = True
+
+
+def _ensure_upload_schema() -> None:
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE documents ADD COLUMN IF NOT EXISTS set_id INTEGER"))
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_documents_set_id ON documents (set_id)"
+            )
+        )
+    from app.services.uploads import holding_kind
+
+    db = SessionLocal()
+    try:
+        orphans = db.scalars(select(Document).where(Document.set_id.is_(None)).order_by(Document.id)).all()
+        for document in orphans:
+            upload_set = UploadSet(kind=holding_kind(document), status="active")
+            db.add(upload_set)
+            db.flush()
+            document.set_id = upload_set.id
+        if orphans:
+            db.commit()
+    finally:
+        db.close()
 
 
 def reset_db_ready() -> None:

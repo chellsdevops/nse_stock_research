@@ -17,11 +17,53 @@ from app.services.resolve import resolve_isin, resolve_nse
 
 _lock = threading.Lock()
 _running: set[int] = set()
+_set_running: set[int] = set()
 
 
 def scan_running(document_id: int) -> bool:
     with _lock:
         return document_id in _running
+
+
+def set_scan_running(set_id: int) -> bool:
+    with _lock:
+        return set_id in _set_running
+
+
+def start_set_scan(set_id: int) -> str:
+    with _lock:
+        if set_id in _set_running:
+            return "already"
+        _set_running.add(set_id)
+    thread = threading.Thread(target=_guarded_set, args=(set_id,), daemon=True)
+    thread.start()
+    return "started"
+
+
+def _guarded_set(set_id: int) -> None:
+    try:
+        from app.models import Document
+
+        db = SessionLocal()
+        try:
+            document_ids = list(
+                db.scalars(select(Document.id).where(Document.set_id == set_id).order_by(Document.id)).all()
+            )
+        finally:
+            db.close()
+        for document_id in document_ids:
+            with _lock:
+                if document_id in _running:
+                    continue
+                _running.add(document_id)
+            try:
+                run_scan(document_id)
+            finally:
+                with _lock:
+                    _running.discard(document_id)
+    finally:
+        with _lock:
+            _set_running.discard(set_id)
 
 
 def retry_holding(document_id: int, index: int, name: str) -> str:

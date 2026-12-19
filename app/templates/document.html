@@ -5,11 +5,11 @@
 {% block content %}
 <section class="page-head">
   <div>
-    <p class="kicker">{{ doc.status }} · {{ doc.size }} · {{ doc.uploaded }}</p>
+    <p class="kicker">{{ doc.status }} · {{ doc.size }} · {{ doc.uploaded }}{% if doc.set_id %} · <a href="/sets/{{ doc.set_id }}">Set {{ doc.set_id }}</a>{% endif %}</p>
     <h1>{{ doc.name }}</h1>
   </div>
-  <form method="post" action="/documents/{{ doc.id }}/delete" onsubmit="return confirm('Delete this file from the library?');">
-    <button class="danger" type="submit">Delete file</button>
+  <form method="post" action="/documents/{{ doc.id }}/purge" onsubmit="return confirm('Move this file to history?');">
+    <button class="danger" type="submit">Purge file</button>
   </form>
 </section>
 

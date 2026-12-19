@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block extra_head %}
+{% if batch.scan_running %}<meta http-equiv="refresh" content="5">{% endif %}
+{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">Upload set · {{ "ISIN" if batch.kind == "isin" else "NSE name" }} · {{ batch.created }}</p>
+    <h1>Set {{ batch.id }}</h1>
+    <p class="lede">{{ batch.file_count }} file{% if batch.file_count != 1 %}s{% endif %}, {{ batch.holding_count }} rows. Matching names in this set are added together on the desk.</p>
+  </div>
+  <form method="post" action="/sets/{{ batch.id }}/purge" onsubmit="return confirm('Move this set to history? The home page will stop using these quantities.');">
+    <button class="danger" type="submit">Purge set</button>
+  </form>
+</section>
+
+<section class="card">
+  <p class="kicker">Step 1</p>
+  <h2>Uploaded as is</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">File</th>
+          <th scope="col">Status</th>
+          <th scope="col">Rows</th>
+          <th scope="col">Matched</th>
+          <th scope="col">Unmatched</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for file in batch.files %}
+        <tr>
+          <th scope="row"><a href="/documents/{{ file.id }}">{{ file.name }}</a>{% if file.error %}<span>{{ file.error }}</span>{% endif %}</th>
+          <td>{{ file.status }}</td>
+          <td>{{ file.rows }}</td>
+          <td>{{ file.scanned }}</td>
+          <td>{{ file.unmatched }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if batch.uploaded_rows %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">File</th>
+          <th scope="col">{% if batch.kind == "isin" %}ISIN no{% else %}NSE name{% endif %}</th>
+          <th scope="col">QTY</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in batch.uploaded_rows %}
+        <tr>
+          <td>{{ row.file }}</td>
+          <th scope="row">{% if batch.kind == "isin" %}{{ row.isin }}{% else %}{{ row.name }}{% endif %}</th>
+          <td>{{ row.qty }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <p class="kicker">Step 2</p>
+      <h2>{% if batch.kind == "isin" %}ISIN check{% else %}NSE name check{% endif %}</h2>
+    </div>
+    <form method="post" action="/sets/{{ batch.id }}/scan">
+      <button class="primary" type="submit" {% if batch.scan_running %}disabled{% endif %}>{% if batch.kind == "isin" %}Check ISINs{% else %}Check NSE names{% endif %}</button>
+    </form>
+  </div>
+  <p class="help">Each file is matched on its own. After the match, the same listing in this set is shown as one line with the quantities added.</p>
+  {% if batch.scan_running %}
+  <p class="banner ok">Checking this set. This page refreshes on its own.</p>
+  {% endif %}
+  {% if batch.combined_rows %}
+  <p>Market value {{ batch.market_total }}. {{ batch.matched }} matched listing{% if batch.matched != 1 %}s{% endif %}.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Listing</th>
+          <th scope="col">QTY</th>
+          <th scope="col">Latest price</th>
+          <th scope="col">Market value</th>
+          <th scope="col">Quality</th>
+          <th scope="col">Trend</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in batch.combined_rows %}
+        <tr>
+          <th scope="row"><a href="/instruments/{{ row.symbol|q }}">{{ row.symbol }}</a>{% if row.matched_name %}<span>{{ row.matched_name }}</span>{% endif %}{% if row.sources > 1 %}<span>{{ row.sources }} rows added</span>{% endif %}</th>
+          <td>{{ row.qty }}</td>
+          <td>{{ row.live }}</td>
+          <td>{{ row.market_value }}</td>
+          <td>{{ row.quality }}</td>
+          <td>{{ row.trend }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
+{% if batch.error_rows %}
+<section class="card">
+  <p class="kicker">Needs a correction</p>
+  <h2>Unmatched rows</h2>
+  <p class="help">Open the file to edit the {% if batch.kind == "isin" %}ISIN{% else %}NSE name{% endif %} and retry that row.</p>
+  <ul class="plain">
+    {% for row in batch.error_rows %}
+    <li><a href="/documents/{{ row.document_id }}">{% if batch.kind == "isin" %}{{ row.isin }}{% else %}{{ row.name }}{% endif %}</a> · {{ row.file }} · QTY {{ row.qty }}{% if row.error %}<span>{{ row.error }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

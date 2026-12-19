@@ -3,9 +3,18 @@
 <section class="page-head">
   <div>
     <p class="kicker">Library</p>
-    <h1>Stored files</h1>
+    <h1>Current uploads</h1>
+    <p class="lede">These files still feed the home page. Purge moves them to history and keeps the stored copy.</p>
   </div>
-  <a class="button" href="/upload">Upload another</a>
+  <div class="actions">
+    <a class="button" href="/upload">Upload a set</a>
+    <a class="button" href="/history">History</a>
+    {% if documents %}
+    <form method="post" action="/uploads/purge" onsubmit="return confirm('Move every current upload to history? The home page will stop using these quantities.');">
+      <button class="danger" type="submit">Purge current uploads</button>
+    </form>
+    {% endif %}
+  </div>
 </section>
 {% if documents %}
 <div class="table-wrap">
@@ -13,6 +22,7 @@
     <thead>
       <tr>
         <th scope="col">File</th>
+        <th scope="col">Set</th>
         <th scope="col">Status</th>
         <th scope="col">Size</th>
         <th scope="col">Stored</th>
@@ -22,6 +32,7 @@
       {% for doc in documents %}
       <tr>
         <th scope="row"><a href="/documents/{{ doc.id }}">{{ doc.original_name }}</a></th>
+        <td>{% if doc.set_id %}<a href="/sets/{{ doc.set_id }}">Set {{ doc.set_id }}</a>{% else %}—{% endif %}</td>
         <td>{{ doc.parse_status }}</td>
         <td>{{ doc.byte_size|compact }}</td>
         <td>{{ doc.uploaded_at|stamp }}</td>
@@ -31,6 +42,6 @@
   </table>
 </div>
 {% else %}
-<section class="empty"><h2>No files yet</h2><p>Upload a workbook or PDF from the upload page.</p></section>
+<section class="empty"><h2>No current uploads</h2><p>Upload a holdings set, or open history for files that were purged.</p></section>
 {% endif %}
 {% endblock %}

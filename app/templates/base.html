@@ -18,6 +18,7 @@
       <nav class="nav">
         <a href="/" {% if nav == "desk" %}aria-current="page"{% endif %}>Desk</a>
         <a href="/upload" {% if nav == "upload" %}aria-current="page"{% endif %}>Upload</a>
+        <a href="/history" {% if nav == "upload" and title == "History" %}aria-current="page"{% endif %}>History</a>
         <a href="/research" {% if nav == "research" %}aria-current="page"{% endif %}>Research</a>
       </nav>
     </div>

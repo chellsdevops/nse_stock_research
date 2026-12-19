@@ -18,12 +18,23 @@ from app.database import get_db
 from app.desk import (
     dashboard,
     document_page,
+    history_item,
+    history_page,
     instrument_page,
     research_detail,
     research_form,
     research_page,
+    set_page,
 )
-from app.models import Document, FundamentalSnapshot, Instrument, ResearchEntry, TechnicalSnapshot
+from app.models import (
+    Document,
+    FundamentalSnapshot,
+    Instrument,
+    ResearchEntry,
+    TechnicalSnapshot,
+    UploadHistory,
+    UploadSet,
+)
 from app.present import ACTIONS
 from app.services.documents import parse_upload
 from app.services.fundamentals import RATIO_FIELDS, score_values
@@ -195,16 +206,28 @@ def delete_instrument(symbol: str, db: Session = Depends(get_db)):
 
 @router.get("/upload")
 def upload_page(request: Request, db: Session = Depends(get_db)):
-    instruments = db.scalars(select(Instrument).order_by(Instrument.symbol)).all()
-    documents = db.scalars(select(Document).order_by(Document.uploaded_at.desc()).limit(12)).all()
+    sets = db.scalars(
+        select(UploadSet).where(UploadSet.status == "active").order_by(UploadSet.created_at.desc()).limit(12)
+    ).all()
+    recent = []
+    for upload_set in sets:
+        files = db.scalars(select(Document).where(Document.set_id == upload_set.id).order_by(Document.id)).all()
+        recent.append(
+            {
+                "id": upload_set.id,
+                "kind": "ISIN" if upload_set.kind == "isin" else "NSE name",
+                "created": upload_set.created_at,
+                "files": [document.original_name for document in files],
+                "count": len(files),
+            }
+        )
     return render(
         request,
         "upload.html",
         {
             "title": "Upload",
             "nav": "upload",
-            "instruments": instruments,
-            "documents": documents,
+            "sets": recent,
         },
     )
 
@@ -234,32 +257,47 @@ def upload_template(kind: str = "nse"):
 
 @router.post("/upload")
 def upload_file(
-    file: UploadFile = File(...),
-    instrument_id: str = Form(""),
+    files: list[UploadFile] = File(...),
     kind: str = Form("nse"),
     db: Session = Depends(get_db),
 ):
+    chosen = "isin" if kind == "isin" else "nse"
+    incoming = [item for item in files if item is not None and (item.filename or "").strip()]
+    if not incoming:
+        return _redirect("/upload", err="Choose one or more Excel files.")
+    upload_set = UploadSet(kind=chosen, status="active")
+    db.add(upload_set)
+    db.flush()
+    stored = 0
+    for file in incoming:
+        error = _store_upload(db, upload_set, file, chosen)
+        if error:
+            db.rollback()
+            return _redirect("/upload", err=error)
+        stored += 1
+    db.commit()
+    label = "file" if stored == 1 else "files"
+    return _redirect(f"/sets/{upload_set.id}", msg=f"Stored {stored} {label} as one set.")
+
+
+def _store_upload(db: Session, upload_set: UploadSet, file: UploadFile, kind: str) -> str | None:
     original = file.filename or "upload"
     suffix = "." + original.rsplit(".", 1)[-1].lower() if "." in original else ""
     if suffix not in {".xls", ".xlsx"}:
-        return _redirect("/upload", err="Upload an Excel file.")
+        return "Upload Excel files only."
     content = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
-        return _redirect("/upload", err="That file is larger than 15 MB.")
+        return f"{original} is larger than 15 MB."
     if not content:
-        return _redirect("/upload", err="That file is empty.")
+        return f"{original} is empty."
 
     stored_name = f"{uuid.uuid4().hex}{suffix}"
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     path = UPLOAD_DIR / stored_name
     path.write_bytes(content)
 
-    linked_id = int(instrument_id) if instrument_id.strip().isdigit() else None
-    if linked_id is not None and db.get(Instrument, linked_id) is None:
-        linked_id = None
-
     document = Document(
-        instrument_id=linked_id,
+        set_id=upload_set.id,
         original_name=original[:255],
         stored_name=stored_name,
         content_type=file.content_type or "",
@@ -267,32 +305,68 @@ def upload_file(
     )
     try:
         extracted = parse_upload(path)
-        if kind == "isin":
-            from app.services.holdings import holdings_from_workbook
+        from app.services.holdings import holdings_from_workbook
 
-            extracted["holdings"] = holdings_from_workbook(path, kind="isin")
+        extracted["holdings"] = holdings_from_workbook(path, kind=kind)
         holdings = extracted.get("holdings") or []
-        extracted["holding_kind"] = "isin" if kind == "isin" or (holdings and holdings[0].get("kind") == "isin") else "nse"
+        extracted["holding_kind"] = kind
         document.extracted = extracted
         if holdings:
             document.parse_status = "uploaded"
         else:
             document.parse_status = "failed"
-            if extracted["holding_kind"] == "isin":
+            if kind == "isin":
                 document.parse_error = "The sheet needs two columns: ISIN no and QTY."
             else:
                 document.parse_error = "The sheet needs two columns: NSE name and QTY."
-        if document.instrument_id is None and extracted.get("symbols"):
+        if extracted.get("symbols"):
             match = db.scalar(select(Instrument).where(Instrument.symbol == extracted["symbols"][0]))
             if match is not None:
                 document.instrument_id = match.id
     except Exception as exc:
         document.parse_status = "failed"
         document.parse_error = str(exc)[:500]
-        document.extracted = {"symbols": [], "sheets": [], "facts": [], "excerpt": "", "warnings": []}
+        document.extracted = {"symbols": [], "sheets": [], "facts": [], "excerpt": "", "warnings": [], "holding_kind": kind}
     db.add(document)
-    db.commit()
-    return _redirect(f"/documents/{document.id}", msg="File stored.")
+    return None
+
+
+@router.get("/sets/{set_id}")
+def upload_set_detail(set_id: int, request: Request, db: Session = Depends(get_db)):
+    upload_set = db.get(UploadSet, set_id)
+    if upload_set is None or upload_set.status != "active":
+        raise HTTPException(status_code=404)
+    return render(
+        request,
+        "set.html",
+        {"title": f"Upload set {upload_set.id}", "nav": "upload", "batch": set_page(db, upload_set)},
+    )
+
+
+@router.post("/sets/{set_id}/scan")
+def scan_upload_set(set_id: int, db: Session = Depends(get_db)):
+    upload_set = db.get(UploadSet, set_id)
+    if upload_set is None or upload_set.status != "active":
+        raise HTTPException(status_code=404)
+    from app.services.scan import start_set_scan
+
+    state = start_set_scan(set_id)
+    if state == "already":
+        return _redirect(f"/sets/{set_id}", msg="A check of this set is already running.")
+    label = "ISIN" if upload_set.kind == "isin" else "NSE name"
+    return _redirect(f"/sets/{set_id}", msg=f"{label} check started. Each file is saved as it finishes.")
+
+
+@router.post("/sets/{set_id}/purge")
+def purge_upload_set(set_id: int, db: Session = Depends(get_db)):
+    upload_set = db.get(UploadSet, set_id)
+    if upload_set is None or upload_set.status != "active":
+        raise HTTPException(status_code=404)
+    from app.services.uploads import purge_documents
+
+    documents = list(db.scalars(select(Document).where(Document.set_id == set_id)).all())
+    count = purge_documents(db, documents)
+    return _redirect("/history", msg=f"Moved {count} uploaded file{'s' if count != 1 else ''} to history.")
 
 
 @router.get("/documents")
@@ -302,6 +376,37 @@ def document_list(request: Request, db: Session = Depends(get_db)):
         request,
         "documents.html",
         {"title": "Library", "nav": "upload", "documents": documents},
+    )
+
+
+@router.post("/uploads/purge")
+def purge_uploads(db: Session = Depends(get_db)):
+    from app.services.uploads import purge_active
+
+    count = purge_active(db)
+    if not count:
+        return _redirect("/documents", err="There are no uploaded records to purge.")
+    return _redirect("/history", msg=f"Moved {count} uploaded file{'s' if count != 1 else ''} to history.")
+
+
+@router.get("/history")
+def upload_history(request: Request, db: Session = Depends(get_db)):
+    return render(
+        request,
+        "history.html",
+        {"title": "History", "nav": "upload", "rows": history_page(db)},
+    )
+
+
+@router.get("/history/{history_id}")
+def upload_history_detail(history_id: int, request: Request, db: Session = Depends(get_db)):
+    item = db.get(UploadHistory, history_id)
+    if item is None:
+        raise HTTPException(status_code=404)
+    return render(
+        request,
+        "history_item.html",
+        {"title": item.original_name, "nav": "upload", "doc": history_item(item)},
     )
 
 
@@ -439,16 +544,19 @@ def save_document_facts(
     return _apply_from_request(document, instrument, db, values)
 
 
+@router.post("/documents/{document_id}/purge")
 @router.post("/documents/{document_id}/delete")
-def delete_document(document_id: int, db: Session = Depends(get_db)):
+def purge_document(document_id: int, db: Session = Depends(get_db)):
     document = db.get(Document, document_id)
     if document is None:
         raise HTTPException(status_code=404)
-    path = UPLOAD_DIR / document.stored_name
-    path.unlink(missing_ok=True)
-    db.delete(document)
-    db.commit()
-    return _redirect("/documents", msg="Deleted the file.")
+    from app.services.uploads import purge_documents
+
+    set_id = document.set_id
+    purge_documents(db, [document])
+    if set_id and db.get(UploadSet, set_id) and db.get(UploadSet, set_id).status == "active":
+        return _redirect(f"/sets/{set_id}", msg="Moved the file to history.")
+    return _redirect("/history", msg="Moved the file to history.")
 
 
 @router.get("/research")

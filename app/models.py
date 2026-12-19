@@ -173,12 +173,27 @@ class Projection(Base):
     instrument: Mapped[Instrument] = relationship(back_populates="projections")
 
 
+class UploadSet(Base):
+    __tablename__ = "upload_sets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12), default="nse")
+    status: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    documents: Mapped[list[Document]] = relationship(back_populates="upload_set")
+
+
 class Document(Base):
     __tablename__ = "documents"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     instrument_id: Mapped[int | None] = mapped_column(
         ForeignKey("instruments.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    set_id: Mapped[int | None] = mapped_column(
+        ForeignKey("upload_sets.id", ondelete="SET NULL"), nullable=True, index=True
     )
     original_name: Mapped[str] = mapped_column(String(255))
     stored_name: Mapped[str] = mapped_column(String(80), unique=True)
@@ -190,6 +205,25 @@ class Document(Base):
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     instrument: Mapped[Instrument | None] = relationship(back_populates="documents")
+    upload_set: Mapped[UploadSet | None] = relationship(back_populates="documents")
+
+
+class UploadHistory(Base):
+    __tablename__ = "upload_history"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    set_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    document_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String(12), default="nse")
+    original_name: Mapped[str] = mapped_column(String(255))
+    stored_name: Mapped[str] = mapped_column(String(80), default="")
+    content_type: Mapped[str] = mapped_column(String(120), default="")
+    byte_size: Mapped[int] = mapped_column(Integer, default=0)
+    parse_status: Mapped[str] = mapped_column(String(20), default="")
+    parse_error: Mapped[str] = mapped_column(Text, default="")
+    extracted: Mapped[dict] = mapped_column(JSON, default=dict)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    purged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class NewsItem(Base):

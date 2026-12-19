@@ -18,12 +18,21 @@
     zone.addEventListener("drop", function (event) {
       if (!event.dataTransfer || !event.dataTransfer.files.length) return;
       input.files = event.dataTransfer.files;
-      if (label && input.files[0]) label.textContent = input.files[0].name;
+      showFiles(input, label);
     });
     input.addEventListener("change", function () {
-      if (label && input.files[0]) label.textContent = input.files[0].name;
+      showFiles(input, label);
     });
   });
+
+  function showFiles(input, label) {
+    if (!label || !input.files.length) return;
+    if (input.files.length === 1) {
+      label.textContent = input.files[0].name;
+      return;
+    }
+    label.textContent = input.files.length + " files selected.";
+  }
 
   var form = document.querySelector("[data-growth]");
   var out = document.querySelector("[data-growth-out]");

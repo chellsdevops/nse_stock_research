@@ -3,58 +3,47 @@
 <section class="page-head">
   <div>
     <p class="kicker">Holdings</p>
-    <h1>Upload a holdings sheet</h1>
-    <p class="lede">Each upload is stored as it is. The next step matches every row, then fills in the listing and the latest market price. A row that does not match stays in the error section so you can edit it and retry.</p>
+    <h1>Upload a holdings set</h1>
+    <p class="lede">Choose NSE name or ISIN, then add one or more Excel files to the same set. The files are stored as they are. The next step matches every row. If the same instrument appears more than once in the set, the quantities are added.</p>
+  </div>
+  <div class="actions">
+    <a class="button" href="/documents">Library</a>
+    <a class="button" href="/history">History</a>
   </div>
 </section>
 
-<section class="split">
-  <article class="card">
-    <p class="kicker">NSE name</p>
-    <h2>NSE name and QTY</h2>
-    <p class="help">Two columns: NSE name and QTY. The name can be an NSE symbol or a company name.</p>
-    <p><a href="/upload/template">Download NSE template</a></p>
-    <form method="post" action="/upload" enctype="multipart/form-data" class="stack">
-      <input type="hidden" name="kind" value="nse">
-      <div class="drop" data-drop>
-        <label class="sr-only" for="nse-file">NSE Excel file</label>
-        <input id="nse-file" type="file" name="file" accept=".xls,.xlsx" required>
-        <p data-file-label>Drop an .xls or .xlsx file here, or choose a file.</p>
-      </div>
-      <button class="primary" type="submit">Upload as is</button>
-    </form>
-  </article>
-
-  <article class="card">
-    <p class="kicker">ISIN</p>
-    <h2>ISIN no and QTY</h2>
-    <p class="help">Two columns: ISIN no and QTY. The ISIN is matched on the NSE list, then the BSE list.</p>
-    <p><a href="/upload/template?kind=isin">Download ISIN template</a></p>
-    <form method="post" action="/upload" enctype="multipart/form-data" class="stack">
-      <input type="hidden" name="kind" value="isin">
-      <div class="drop" data-drop>
-        <label class="sr-only" for="isin-file">ISIN Excel file</label>
-        <input id="isin-file" type="file" name="file" accept=".xls,.xlsx" required>
-        <p data-file-label>Drop an .xls or .xlsx file here, or choose a file.</p>
-      </div>
-      <button class="primary" type="submit">Upload as is</button>
-    </form>
-  </article>
+<section class="card">
+  <p class="kicker">One set</p>
+  <h2>Files and match type</h2>
+  <form method="post" action="/upload" enctype="multipart/form-data" class="stack">
+    <fieldset class="choice">
+      <legend>Upload type</legend>
+      <label><input type="radio" name="kind" value="nse" checked> NSE name and QTY</label>
+      <label><input type="radio" name="kind" value="isin"> ISIN no and QTY</label>
+    </fieldset>
+    <p class="help">NSE files use the NSE name or company name. ISIN files use the ISIN. Keep one type in a set. <a href="/upload/template">NSE template</a> · <a href="/upload/template?kind=isin">ISIN template</a></p>
+    <div class="drop" data-drop>
+      <label class="sr-only" for="set-files">Excel files</label>
+      <input id="set-files" type="file" name="files" accept=".xls,.xlsx" multiple required>
+      <p data-file-label>Drop one or more .xls or .xlsx files here, or choose files.</p>
+    </div>
+    <button class="primary" type="submit">Upload set as is</button>
+  </form>
 </section>
 
 <section>
   <div class="section-head">
-    <h2>Recent files</h2>
+    <h2>Current sets</h2>
     <a href="/documents">Whole library</a>
   </div>
-  {% if documents %}
+  {% if sets %}
   <ul class="plain">
-    {% for doc in documents %}
-    <li><a href="/documents/{{ doc.id }}">{{ doc.original_name }}</a> · {{ doc.parse_status }} · {{ doc.uploaded_at|stamp }}</li>
+    {% for item in sets %}
+    <li><a href="/sets/{{ item.id }}">Set {{ item.id }}</a> · {{ item.kind }} · {{ item.count }} file{% if item.count != 1 %}s{% endif %} · {{ item.created|stamp }}{% if item.files %}<span>{{ item.files|join(", ") }}</span>{% endif %}</li>
     {% endfor %}
   </ul>
   {% else %}
-  <p>No files yet.</p>
+  <p>No current sets. Purge moves earlier uploads to history.</p>
   {% endif %}
 </section>
 {% endblock %}

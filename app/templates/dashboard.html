@@ -5,7 +5,7 @@
   <div>
     <p class="kicker">Research desk</p>
     <h1>Tracked names</h1>
-    <p class="lede">The total uses quantity from the uploaded sheet times the latest price. Refresh pulls live rates, a new fundamental read, and the latest headlines.</p>
+    <p class="lede">The total uses quantity from the current upload sets times the latest price. Matching names across those files are added. Refresh pulls live rates, a new fundamental read, and the latest headlines.</p>
   </div>
   <div class="actions">
     <form method="post" action="/refresh">
@@ -35,6 +35,35 @@
     {% endif %}
   </article>
   {% endfor %}
+</section>
+{% endif %}
+
+{% if desk.allocation and desk.allocation.charts %}
+<section class="chart-grid">
+  <article class="card chart-card">
+    <p class="kicker">Industry</p>
+    <h2>Share by industry</h2>
+    <p class="help">Donut of investment share. Smaller industries are grouped as Other.</p>
+    <div class="chart">{{ desk.allocation.charts.industry_donut | safe }}</div>
+  </article>
+  <article class="card chart-card">
+    <p class="kicker">Growth</p>
+    <h2>Industry price growth</h2>
+    <p class="help">Value-weighted 20-session return for the largest industries.</p>
+    <div class="chart chart-scroll">{{ desk.allocation.charts.industry_growth | safe }}</div>
+  </article>
+  <article class="card chart-card">
+    <p class="kicker">Growth</p>
+    <h2>Industry revenue growth</h2>
+    <p class="help">Value-weighted revenue growth from the latest company figures.</p>
+    <div class="chart chart-scroll">{{ desk.allocation.charts.industry_revenue | safe }}</div>
+  </article>
+  <article class="card chart-card chart-wide">
+    <p class="kicker">Growth</p>
+    <h2>Largest holdings</h2>
+    <p class="help">Column chart of the 20-session return for the twelve largest holdings.</p>
+    <div class="chart">{{ desk.allocation.charts.holding_growth | safe }}</div>
+  </article>
 </section>
 {% endif %}
 
@@ -69,6 +98,7 @@
         <th scope="col">Qty</th>
         <th scope="col">Last</th>
         <th scope="col"><a href="/?sort=value&direction={{ 'asc' if desk.sort == 'value' and desk.direction == 'desc' else 'desc' }}">Value{% if desk.sort == 'value' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
+        <th scope="col">Share</th>
         <th scope="col"><a href="/?sort=change&direction={{ 'asc' if desk.sort == 'change' and desk.direction == 'desc' else 'desc' }}">Day{% if desk.sort == 'change' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
         <th scope="col"><a href="/?sort=trend&direction={{ 'asc' if desk.sort == 'trend' and desk.direction == 'desc' else 'desc' }}">Trend{% if desk.sort == 'trend' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
         <th scope="col"><a href="/?sort=quality&direction={{ 'asc' if desk.sort == 'quality' and desk.direction == 'desc' else 'desc' }}">Quality{% if desk.sort == 'quality' %} {{ '↓' if desk.direction == 'desc' else '↑' }}{% endif %}</a></th>
@@ -87,6 +117,7 @@
         <td>{{ row.quantity }}</td>
         <td>{{ row.price }}</td>
         <td>{{ row.value }}</td>
+        <td>{{ row.share }}</td>
         <td class="{{ row.change_class }}">{{ row.change }}</td>
         <td class="{{ row.trend_class }}">{{ row.trend }}{% if row.pattern != '—' %}<span>{{ row.pattern }}</span>{% endif %}</td>
         <td>{{ row.fund }}</td>

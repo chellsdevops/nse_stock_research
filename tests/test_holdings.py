@@ -68,16 +68,54 @@ def test_abbreviation_prefers_the_nse_symbol_over_a_lookalike():
     assert name_score("GSFC Limited", "GSFCI      280105") < 0.52
 
 
-def test_latest_upload_quantity_stays_on_the_matched_symbol():
+def test_same_instrument_quantities_add_across_files_in_a_set():
     book = book_from_scans(
         [
             [{"symbol": "DRREDDY.NS", "quantity": 20}],
             [{"symbol": "DRREDDY.NS", "quantity": 70}, {"symbol": "INFY.NS", "quantity": 30}],
         ]
     )
-    assert book["DRREDDY.NS"]["quantity"] == 20
+    assert book["DRREDDY.NS"]["quantity"] == 90
     assert book["INFY.NS"]["quantity"] == 30
     assert "DRREDDY.BO" not in book
+
+
+def test_allocation_groups_share_performance_and_industry():
+    from app.desk import allocation_from_rows
+
+    allocation = allocation_from_rows(
+        [
+            {
+                "symbol": "INFY.NS",
+                "name": "Infosys",
+                "currency": "INR",
+                "value_n": 300,
+                "value": "INR 300.00",
+                "trend": "Up",
+                "industry": "Information Technology Services",
+                "growth_n": 0.10,
+                "revenue_growth_n": 0.08,
+            },
+            {
+                "symbol": "TCS.NS",
+                "name": "TCS",
+                "currency": "INR",
+                "value_n": 100,
+                "value": "INR 100.00",
+                "trend": "Down",
+                "industry": "Information Technology Services",
+                "growth_n": -0.02,
+                "revenue_growth_n": 0.04,
+            },
+        ]
+    )
+    assert allocation["shares"][0]["symbol"] == "INFY.NS"
+    assert allocation["shares"][0]["share"] == "75.0%"
+    assert allocation["performance"][0]["label"] == "Up"
+    assert allocation["industry"][0]["share"] == "100.0%"
+    assert "<svg" in allocation["charts"]["industry_donut"]
+    assert "20-session growth by industry" in allocation["charts"]["industry_growth"]
+    assert "INFY" in allocation["charts"]["holding_growth"]
 
 
 def test_weak_names_are_not_forced_onto_a_listing():

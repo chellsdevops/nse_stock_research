@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">History</p>
+    <h1>Purged uploads</h1>
+    <p class="lede">Purged files leave the home page and stay here with the rows and match result that were stored at the time.</p>
+  </div>
+  <a class="button" href="/documents">Current uploads</a>
+</section>
+{% if rows %}
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">File</th>
+        <th scope="col">Type</th>
+        <th scope="col">Set</th>
+        <th scope="col">Uploaded</th>
+        <th scope="col">Purged</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <th scope="row"><a href="/history/{{ row.id }}">{{ row.name }}</a></th>
+        <td>{{ row.kind }}</td>
+        <td>{% if row.set_id %}{{ row.set_id }}{% else %}—{% endif %}</td>
+        <td>{{ row.uploaded }}</td>
+        <td>{{ row.purged }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<section class="empty"><h2>History is empty</h2><p>Purge a current upload to move it here.</p></section>
+{% endif %}
+{% endblock %}

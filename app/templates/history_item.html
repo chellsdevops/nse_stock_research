@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <p class="kicker">History · purged {{ doc.purged }}</p>
+    <h1>{{ doc.name }}</h1>
+    <p class="lede">Uploaded {{ doc.uploaded }}. This copy is no longer used on the home page.</p>
+  </div>
+  <a class="button" href="/history">Back to history</a>
+</section>
+{% if doc.error %}<p class="banner bad">{{ doc.error }}</p>{% endif %}
+{% if doc.uploaded_rows %}
+<section class="card">
+  <h2>Uploaded as is</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{% if doc.holding_kind == "isin" %}ISIN no{% else %}NSE name{% endif %}</th>
+          <th scope="col">QTY</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in doc.uploaded_rows %}
+        <tr>
+          <th scope="row">{% if doc.holding_kind == "isin" %}{{ row.isin }}{% else %}{{ row.name }}{% endif %}</th>
+          <td>{{ row.qty }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% if doc.matched_rows %}
+<section class="card">
+  <h2>Matched rows</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{% if doc.holding_kind == "isin" %}ISIN no{% else %}NSE name{% endif %}</th>
+          <th scope="col">Listing</th>
+          <th scope="col">QTY</th>
+          <th scope="col">Market value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in doc.matched_rows %}
+        <tr>
+          <th scope="row">{% if doc.holding_kind == "isin" %}{{ row.isin }}{% else %}{{ row.name }}{% endif %}</th>
+          <td>{{ row.symbol }}</td>
+          <td>{{ row.qty }}</td>
+          <td>{{ row.market_value }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -16,6 +16,8 @@ from app.models import (
     Projection,
     ResearchEntry,
     TechnicalSnapshot,
+    UploadHistory,
+    UploadSet,
 )
 from app.present import (
     TREND_LABELS,
@@ -29,7 +31,7 @@ from app.present import (
     stamp_date,
     stamp_dt,
 )
-from app.services.charts import price_chart
+from app.services.charts import PALETTE, column_chart, donut_chart, hbar_chart, price_chart
 from app.services.statements import read_balance_sheet
 from app.services.desk_refresh import refresh_status
 from app.services.documents import suggest_fundamentals
@@ -119,6 +121,7 @@ def dashboard(db: Session, sort: str = "value", direction: str = "desc") -> dict
         currency = instrument.currency or ""
         if value_amount is not None and currency:
             totals[currency] = totals.get(currency, 0) + value_amount
+        industry = (instrument.industry or "").strip() or (instrument.sector or "").strip() or "Unclassified"
         file_value = book.get("file_value")
         if isinstance(file_value, (int, float)) and currency:
             file_totals[currency] = file_totals.get(currency, 0) + file_value
@@ -127,6 +130,9 @@ def dashboard(db: Session, sort: str = "value", direction: str = "desc") -> dict
             {
                 "symbol": instrument.symbol,
                 "name": instrument.name or instrument.symbol,
+                "currency": currency,
+                "industry": industry,
+                "sector": (instrument.sector or "").strip() or "Unclassified",
                 "price": money(latest.close, currency) if latest else "—",
                 "price_n": latest.close if latest else None,
                 "change": signed_ratio(change),
@@ -139,6 +145,8 @@ def dashboard(db: Session, sort: str = "value", direction: str = "desc") -> dict
                 "quantity": num(quantity, 0) if quantity is not None else "—",
                 "value": money(value_amount, currency) if value_amount is not None else "—",
                 "value_n": value_amount,
+                "share": "—",
+                "share_n": None,
                 "fund": str(fund.score) if fund and fund.score is not None else "—",
                 "quality_n": fund.score if fund and fund.score is not None else None,
                 "tech": str(tech.score) if tech and tech.score is not None else "—",
@@ -146,13 +154,18 @@ def dashboard(db: Session, sort: str = "value", direction: str = "desc") -> dict
                 "projection": signed_ratio(projection.expected_return) if projection else "—",
                 "projection_n": projection.expected_return if projection else None,
                 "projection_class": ratio_class(projection.expected_return) if projection else "flat",
+                "growth_n": tech.return_20d if tech and tech.return_20d is not None else None,
+                "revenue_growth_n": fund.revenue_growth if fund and fund.revenue_growth is not None else None,
                 "review": state,
                 "review_class": state_class,
             }
         )
+    _apply_shares(rows, totals)
+    allocation = allocation_from_rows(rows)
     rows = _order_rows(rows, sort, direction)
     return {
         "rows": rows,
+        "allocation": allocation,
         "count": len(rows),
         "needs_note": needs_note,
         "overdue": overdue,
@@ -305,7 +318,116 @@ def document_page(db: Session, document: Document) -> dict:
         ],
         "instruments": [{"id": item.id, "symbol": item.symbol} for item in instruments],
         "linked_id": document.instrument_id,
+        "set_id": document.set_id,
         **_scan_view(extracted, _preview_holdings(document, extracted)),
+    }
+
+
+def set_page(db: Session, upload_set: UploadSet) -> dict:
+    from app.services.scan import scan_running, set_scan_running
+    from app.services.uploads import combine_matched, holding_kind
+
+    documents = db.scalars(
+        select(Document).where(Document.set_id == upload_set.id).order_by(Document.id)
+    ).all()
+    files = []
+    uploaded_rows = []
+    matched_source = []
+    error_rows = []
+    holding_count = 0
+    running = set_scan_running(upload_set.id)
+    for document in documents:
+        extracted = document.extracted or {}
+        holdings = extracted.get("holdings") or _preview_holdings(document, extracted)
+        view = _scan_view(extracted, holdings)
+        running = running or scan_running(document.id) or view["scan_running"]
+        holding_count += view["holding_count"]
+        files.append(
+            {
+                "id": document.id,
+                "name": document.original_name,
+                "status": document.parse_status,
+                "error": document.parse_error,
+                "rows": view["holding_count"],
+                "scanned": view["scan_summary"]["scanned"],
+                "unmatched": view["scan_summary"]["unresolved"] + view["scan_summary"]["failed"],
+            }
+        )
+        for row in view["uploaded_rows"]:
+            uploaded_rows.append({**row, "file": document.original_name, "document_id": document.id})
+        for raw in ((extracted.get("scan") or {}).get("rows") or []):
+            matched_source.append(raw)
+        for row in view["error_rows"]:
+            error_rows.append({**row, "file": document.original_name, "document_id": document.id})
+    combined = combine_matched(matched_source)
+    market_total = 0.0
+    combined_rows = []
+    for raw in combined:
+        market_value = raw.get("market_value")
+        if isinstance(market_value, (int, float)):
+            market_total += market_value
+        combined_rows.append(
+            {
+                "symbol": raw.get("symbol") or "",
+                "matched_name": raw.get("matched_name") or "",
+                "qty": num(raw.get("quantity"), 0) if raw.get("quantity") is not None else "—",
+                "live": money(raw.get("live_price"), "INR") if raw.get("live_price") is not None else "—",
+                "market_value": money(market_value, "INR") if isinstance(market_value, (int, float)) else "—",
+                "quality": raw.get("quality") if raw.get("quality") is not None else "—",
+                "trend": TREND_LABELS.get(raw.get("trend") or "", raw.get("trend") or "—"),
+                "sources": raw.get("sources") or 1,
+            }
+        )
+    kind = upload_set.kind if upload_set.kind in {"nse", "isin"} else (holding_kind(documents[0]) if documents else "nse")
+    return {
+        "id": upload_set.id,
+        "kind": kind,
+        "status": upload_set.status,
+        "created": stamp_dt(upload_set.created_at),
+        "files": files,
+        "file_count": len(files),
+        "holding_count": holding_count,
+        "uploaded_rows": uploaded_rows,
+        "combined_rows": combined_rows,
+        "error_rows": error_rows,
+        "scan_running": running,
+        "market_total": money(market_total, "INR") if combined_rows else "—",
+        "matched": len(combined_rows),
+    }
+
+
+def history_page(db: Session) -> list[dict]:
+    rows = db.scalars(select(UploadHistory).order_by(UploadHistory.purged_at.desc(), UploadHistory.id.desc())).all()
+    return [
+        {
+            "id": item.id,
+            "name": item.original_name,
+            "kind": "ISIN" if item.kind == "isin" else "NSE name",
+            "status": item.parse_status,
+            "size": compact(item.byte_size),
+            "uploaded": stamp_dt(item.uploaded_at),
+            "purged": stamp_dt(item.purged_at),
+            "set_id": item.set_id,
+        }
+        for item in rows
+    ]
+
+
+def history_item(item: UploadHistory) -> dict:
+    extracted = item.extracted or {}
+    holdings = extracted.get("holdings") or []
+    view = _scan_view(extracted, holdings)
+    return {
+        "id": item.id,
+        "name": item.original_name,
+        "kind": item.kind,
+        "status": item.parse_status,
+        "error": item.parse_error,
+        "size": compact(item.byte_size),
+        "uploaded": stamp_dt(item.uploaded_at),
+        "purged": stamp_dt(item.purged_at),
+        "set_id": item.set_id,
+        **view,
     }
 
 
@@ -432,7 +554,9 @@ def _news_feed(db: Session, instrument_id: int | None = None, limit: int = 12) -
 
 
 def holding_book(db: Session) -> dict[str, dict]:
-    documents = db.scalars(select(Document).order_by(Document.uploaded_at.desc())).all()
+    from app.services.uploads import active_documents
+
+    documents = active_documents(db)
     return book_from_scans(
         [((document.extracted or {}).get("scan") or {}).get("rows") or [] for document in documents]
     )
@@ -443,9 +567,196 @@ def book_from_scans(scan_rows: list[list[dict]]) -> dict[str, dict]:
     for rows in scan_rows:
         for row in rows:
             symbol = row.get("symbol") or ""
-            if symbol and symbol not in book and row.get("quantity") is not None:
-                book[symbol] = row
+            quantity = row.get("quantity")
+            if not symbol or quantity is None:
+                continue
+            if symbol not in book:
+                item = dict(row)
+                item["quantity"] = float(quantity)
+                book[symbol] = item
+                continue
+            book[symbol]["quantity"] = float(book[symbol]["quantity"]) + float(quantity)
+            file_value = row.get("file_value")
+            if isinstance(file_value, (int, float)):
+                prior = book[symbol].get("file_value")
+                book[symbol]["file_value"] = (prior if isinstance(prior, (int, float)) else 0) + file_value
     return book
+
+
+def allocation_from_rows(rows: list[dict]) -> dict:
+    held = [row for row in rows if isinstance(row.get("value_n"), (int, float)) and row.get("value_n")]
+    by_currency: dict[str, float] = {}
+    for row in held:
+        currency = row.get("currency") or ""
+        by_currency[currency] = by_currency.get(currency, 0) + float(row["value_n"])
+    shares = []
+    for row in sorted(held, key=lambda item: float(item["value_n"]), reverse=True):
+        currency = row.get("currency") or ""
+        total = by_currency.get(currency) or 0
+        share = float(row["value_n"]) / total if total else 0
+        shares.append(
+            {
+                "symbol": row["symbol"],
+                "name": row.get("name") or row["symbol"],
+                "value": row.get("value") or money(row["value_n"], currency),
+                "share": signed_share(share),
+                "share_n": share,
+                "width": max(2, round(share * 100)),
+            }
+        )
+    industry = _group_allocation(held, by_currency, "industry", "Unclassified")
+    industry_growth = _industry_growth(held)
+    holdings_growth = _holding_growth(held)
+    return {
+        "shares": shares,
+        "performance": _group_allocation(held, by_currency, "trend", "—"),
+        "industry": industry,
+        "charts": {
+            "industry_donut": donut_chart(_donut_slices(industry)),
+            "industry_growth": hbar_chart(
+                [item for item in industry_growth if item.get("growth_n") is not None],
+                "20-session growth by industry",
+            ),
+            "industry_revenue": hbar_chart(
+                [
+                    {
+                        "label": item["label"],
+                        "value": item["revenue_n"],
+                        "display": item["revenue"],
+                    }
+                    for item in industry_growth
+                    if item.get("revenue_n") is not None
+                ],
+                "Revenue growth by industry",
+            ),
+            "holding_growth": column_chart(holdings_growth, "20-session growth of the largest holdings"),
+        },
+    }
+
+
+def signed_share(value: float) -> str:
+    return f"{value * 100:.1f}%"
+
+
+def _apply_shares(rows: list[dict], totals: dict[str, float]) -> None:
+    for row in rows:
+        value = row.get("value_n")
+        currency = row.get("currency") or ""
+        total = totals.get(currency) or 0
+        if isinstance(value, (int, float)) and total:
+            share = float(value) / total
+            row["share_n"] = share
+            row["share"] = signed_share(share)
+
+
+def _donut_slices(industry: list[dict], limit: int = 8) -> list[dict]:
+    ranked = sorted(industry, key=lambda item: item["share_n"], reverse=True)
+    top = ranked[:limit]
+    rest = ranked[limit:]
+    slices = []
+    for index, item in enumerate(top):
+        slices.append(
+            {
+                "label": item["label"],
+                "value": item["share_n"],
+                "share": item["share"],
+                "color": PALETTE[index % len(PALETTE)],
+            }
+        )
+    if rest:
+        share = sum(item["share_n"] for item in rest)
+        slices.append(
+            {
+                "label": "Other",
+                "value": share,
+                "share": signed_share(share),
+                "color": PALETTE[len(slices) % len(PALETTE)],
+            }
+        )
+    return slices
+
+
+def _industry_growth(rows: list[dict], limit: int = 10) -> list[dict]:
+    groups: dict[str, list[dict]] = {}
+    for row in rows:
+        groups.setdefault(row.get("industry") or "Unclassified", []).append(row)
+    items = []
+    for label, members in groups.items():
+        value = sum(float(row["value_n"]) for row in members)
+        growth = _weighted(members, "growth_n")
+        revenue = _weighted(members, "revenue_growth_n")
+        if growth is None and revenue is None:
+            continue
+        items.append(
+            {
+                "label": label,
+                "value_n": value,
+                "growth_n": growth,
+                "value": growth if growth is not None else 0,
+                "display": signed_ratio(growth) if growth is not None else "—",
+                "revenue_n": revenue,
+                "revenue": signed_ratio(revenue) if revenue is not None else "—",
+            }
+        )
+    items.sort(key=lambda item: item["value_n"], reverse=True)
+    return items[:limit]
+
+
+def _holding_growth(rows: list[dict], limit: int = 12) -> list[dict]:
+    ranked = sorted(rows, key=lambda row: float(row["value_n"]), reverse=True)[:limit]
+    items = []
+    for row in ranked:
+        growth = row.get("growth_n")
+        if not isinstance(growth, (int, float)):
+            continue
+        items.append(
+            {
+                "label": str(row["symbol"]).replace(".NS", "").replace(".BO", ""),
+                "value": float(growth),
+                "display": signed_ratio(growth),
+            }
+        )
+    return items
+
+
+def _weighted(rows: list[dict], field: str) -> float | None:
+    total = 0.0
+    weight = 0.0
+    for row in rows:
+        value = row.get(field)
+        amount = row.get("value_n")
+        if isinstance(value, (int, float)) and isinstance(amount, (int, float)) and amount:
+            total += float(value) * float(amount)
+            weight += float(amount)
+    if not weight:
+        return None
+    return total / weight
+
+
+def _group_allocation(rows: list[dict], totals: dict[str, float], field: str, fallback: str) -> list[dict]:
+    groups: dict[tuple[str, str], dict] = {}
+    for row in rows:
+        currency = row.get("currency") or ""
+        label = (row.get(field) or "").strip() or fallback
+        key = (currency, label)
+        group = groups.setdefault(key, {"label": label, "currency": currency, "count": 0, "value_n": 0.0})
+        group["count"] += 1
+        group["value_n"] += float(row["value_n"])
+    items = []
+    for group in groups.values():
+        total = totals.get(group["currency"]) or 0
+        share = group["value_n"] / total if total else 0
+        items.append(
+            {
+                "label": group["label"],
+                "count": group["count"],
+                "value": money(group["value_n"], group["currency"]),
+                "share": signed_share(share),
+                "share_n": share,
+                "width": max(2, round(share * 100)),
+            }
+        )
+    return sorted(items, key=lambda item: item["share_n"], reverse=True)
 
 
 def _order_rows(rows: list[dict], sort: str, direction: str) -> list[dict]:
