@@ -37,11 +37,14 @@
     <a href="/documents">Whole library</a>
   </div>
   {% if sets %}
-  <ul class="plain">
+  <div class="set-list">
     {% for item in sets %}
-    <li><a href="/sets/{{ item.id }}">Set {{ item.id }}</a> · {{ item.kind }} · {{ item.count }} file{% if item.count != 1 %}s{% endif %} · {{ item.created|stamp }}{% if item.files %}<span>{{ item.files|join(", ") }}</span>{% endif %}</li>
+    <a class="card set-card" href="/sets/{{ item.id }}">
+      <strong>Set {{ item.id }} · {{ item.kind }}</strong>
+      <span>{{ item.count }} file{% if item.count != 1 %}s{% endif %} · {{ item.created|stamp }}{% if item.files %} · {{ item.files|join(", ") }}{% endif %}</span>
+    </a>
     {% endfor %}
-  </ul>
+  </div>
   {% else %}
   <p>No current sets. Purge moves earlier uploads to history.</p>
   {% endif %}

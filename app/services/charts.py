@@ -8,12 +8,19 @@ PALETTE = (
     "#2f6f9e",
     "#4f8fb8",
     "#7aa8c9",
-    "#16324c",
-    "#1a6396",
+    "#12324c",
+    "#176392",
     "#6d8aa3",
     "#9bb4c7",
-    "#3d5c4a",
+    "#3d6b78",
 )
+CHART_BG = "#ffffff"
+CHART_INK = "#163047"
+CHART_MUTED = "#5b6e80"
+CHART_LINE = "#d5e1ec"
+CHART_UP = "#176392"
+CHART_DOWN = "#a3453c"
+CHART_FONT = "Segoe UI, sans-serif"
 
 
 def price_chart(dates: list[str], series: list[dict], width: int = 860, height: int = 300) -> str:
@@ -44,17 +51,17 @@ def price_chart(dates: list[str], series: list[dict], width: int = 860, height: 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img">',
         "<title>Close price with moving averages</title>",
-        f'<rect width="{width}" height="{height}" fill="#f5f9fc"/>',
+        f'<rect width="{width}" height="{height}" fill="{CHART_BG}"/>',
     ]
 
     for step in range(4):
         tick = low + (high - low) * step / 3
         y = y_at(tick)
         parts.append(
-            f'<line x1="{left}" y1="{y:.1f}" x2="{width - right}" y2="{y:.1f}" stroke="#d3deea" stroke-width="1"/>'
+            f'<line x1="{left}" y1="{y:.1f}" x2="{width - right}" y2="{y:.1f}" stroke="{CHART_LINE}" stroke-width="1"/>'
         )
         parts.append(
-            f'<text x="{left - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="11" fill="#5c6d7e" font-family="Georgia, serif">{_tick(tick)}</text>'
+            f'<text x="{left - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="11" fill="{CHART_MUTED}" font-family="{CHART_FONT}">{_tick(tick)}</text>'
         )
 
     count = max(len(item.get("values", [])) for item in series)
@@ -80,7 +87,7 @@ def price_chart(dates: list[str], series: list[dict], width: int = 860, height: 
             x = x_at(index, len(dates))
             anchor = "start" if index == 0 else "end" if index == len(dates) - 1 else "middle"
             parts.append(
-                f'<text x="{x:.1f}" y="{height - 10}" text-anchor="{anchor}" font-size="11" fill="#5c6d7e" font-family="Georgia, serif">{label}</text>'
+                f'<text x="{x:.1f}" y="{height - 10}" text-anchor="{anchor}" font-size="11" fill="{CHART_MUTED}" font-family="{CHART_FONT}">{label}</text>'
             )
 
     legend_x = left
@@ -89,7 +96,7 @@ def price_chart(dates: list[str], series: list[dict], width: int = 860, height: 
         name = item.get("name", "")
         parts.append(f'<line x1="{legend_x}" y1="14" x2="{legend_x + 16}" y2="14" stroke="{color}" stroke-width="2"/>')
         parts.append(
-            f'<text x="{legend_x + 20}" y="18" font-size="11" fill="#1c2c3d" font-family="Georgia, serif">{name}</text>'
+            f'<text x="{legend_x + 20}" y="18" font-size="11" fill="{CHART_INK}" font-family="{CHART_FONT}">{name}</text>'
         )
         legend_x += 20 + 8 * max(len(name), 1) + 18
 
@@ -106,7 +113,7 @@ def donut_chart(slices: list[dict], width: int = 540, height: int = 300) -> str:
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img">',
         "<title>Industry share of investment</title>",
-        f'<rect width="{width}" height="{height}" fill="#f5f9fc"/>',
+        f'<rect width="{width}" height="{height}" fill="{CHART_BG}"/>',
     ]
     angle = -math.pi / 2
     for index, item in enumerate(usable):
@@ -115,10 +122,10 @@ def donut_chart(slices: list[dict], width: int = 540, height: int = 300) -> str:
         parts.append(_donut_slice(cx, cy, outer, inner, angle, angle + sweep, color))
         angle += sweep
     parts.append(
-        f'<text x="{cx}" y="{cy - 4}" text-anchor="middle" font-size="12" fill="#5c6d7e" font-family="Georgia, serif">Industry</text>'
+        f'<text x="{cx}" y="{cy - 4}" text-anchor="middle" font-size="12" fill="{CHART_MUTED}" font-family="{CHART_FONT}">Industry</text>'
     )
     parts.append(
-        f'<text x="{cx}" y="{cy + 14}" text-anchor="middle" font-size="13" fill="#1c2c3d" font-family="Georgia, serif">{len(usable)} groups</text>'
+        f'<text x="{cx}" y="{cy + 14}" text-anchor="middle" font-size="13" fill="{CHART_INK}" font-family="{CHART_FONT}">{len(usable)} groups</text>'
     )
     legend_y = 36
     for index, item in enumerate(usable):
@@ -127,10 +134,10 @@ def donut_chart(slices: list[dict], width: int = 540, height: int = 300) -> str:
         share = item.get("share") or ""
         parts.append(f'<rect x="268" y="{legend_y - 10}" width="11" height="11" rx="2" fill="{color}"/>')
         parts.append(
-            f'<text x="286" y="{legend_y}" font-size="12" fill="#1c2c3d" font-family="Segoe UI, sans-serif">{label}</text>'
+            f'<text x="286" y="{legend_y}" font-size="12" fill="{CHART_INK}" font-family="{CHART_FONT}">{label}</text>'
         )
         parts.append(
-            f'<text x="{width - 14}" y="{legend_y}" text-anchor="end" font-size="12" fill="#5c6d7e" font-family="Segoe UI, sans-serif">{_esc(share)}</text>'
+            f'<text x="{width - 14}" y="{legend_y}" text-anchor="end" font-size="12" fill="{CHART_MUTED}" font-family="{CHART_FONT}">{_esc(share)}</text>'
         )
         legend_y += 26
     parts.append("</svg>")
@@ -155,11 +162,11 @@ def hbar_chart(items: list[dict], title: str, width: int = 560, signed: bool = T
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img">',
         f"<title>{_esc(title)}</title>",
-        f'<rect width="{width}" height="{height}" fill="#f5f9fc"/>',
+        f'<rect width="{width}" height="{height}" fill="{CHART_BG}"/>',
     ]
     if signed:
         parts.append(
-            f'<line x1="{zero:.1f}" y1="{top}" x2="{zero:.1f}" y2="{height - bottom}" stroke="#d3deea" stroke-width="1"/>'
+            f'<line x1="{zero:.1f}" y1="{top}" x2="{zero:.1f}" y2="{height - bottom}" stroke="{CHART_LINE}" stroke-width="1"/>'
         )
     for index, item in enumerate(rows):
         value = float(item["value"])
@@ -170,15 +177,15 @@ def hbar_chart(items: list[dict], title: str, width: int = 560, signed: bool = T
         else:
             bar_w = plot_w * (max(value, 0) / span)
             x = left
-        color = "#1a6396" if value >= 0 else "#9a4038"
+        color = CHART_UP if value >= 0 else CHART_DOWN
         label = _short(item.get("label") or "", 18)
         display = item.get("display") or ""
         parts.append(
-            f'<text x="{left - 10}" y="{y + 16}" text-anchor="end" font-size="12" fill="#1c2c3d" font-family="Segoe UI, sans-serif">{_esc(label)}</text>'
+            f'<text x="{left - 10}" y="{y + 16}" text-anchor="end" font-size="12" fill="{CHART_INK}" font-family="{CHART_FONT}">{_esc(label)}</text>'
         )
         parts.append(f'<rect x="{x:.1f}" y="{y + 6}" width="{max(bar_w, 1):.1f}" height="14" rx="3" fill="{color}"/>')
         parts.append(
-            f'<text x="{width - 10}" y="{y + 16}" text-anchor="end" font-size="12" fill="#5c6d7e" font-family="Segoe UI, sans-serif">{_esc(display)}</text>'
+            f'<text x="{width - 10}" y="{y + 16}" text-anchor="end" font-size="12" fill="{CHART_MUTED}" font-family="{CHART_FONT}">{_esc(display)}</text>'
         )
     parts.append("</svg>")
     return "".join(parts)
@@ -199,25 +206,25 @@ def column_chart(items: list[dict], title: str, width: int = 860, height: int = 
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img">',
         f"<title>{_esc(title)}</title>",
-        f'<rect width="{width}" height="{height}" fill="#f5f9fc"/>',
-        f'<text x="{left}" y="18" font-size="12" fill="#5c6d7e" font-family="Georgia, serif">{_esc(title)}</text>',
-        f'<line x1="{left}" y1="{zero:.1f}" x2="{width - right}" y2="{zero:.1f}" stroke="#d3deea" stroke-width="1"/>',
+        f'<rect width="{width}" height="{height}" fill="{CHART_BG}"/>',
+        f'<text x="{left}" y="18" font-size="12" fill="{CHART_MUTED}" font-family="{CHART_FONT}">{_esc(title)}</text>',
+        f'<line x1="{left}" y1="{zero:.1f}" x2="{width - right}" y2="{zero:.1f}" stroke="{CHART_LINE}" stroke-width="1"/>',
     ]
     for step, tick in ((0, span), (0.5, 0), (1, -span)):
         y = top + plot_h * step
         parts.append(
-            f'<text x="{left - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="11" fill="#5c6d7e" font-family="Georgia, serif">{tick * 100:.0f}%</text>'
+            f'<text x="{left - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="11" fill="{CHART_MUTED}" font-family="{CHART_FONT}">{tick * 100:.0f}%</text>'
         )
     for index, item in enumerate(rows):
         value = float(item["value"])
         bar_h = (plot_h / 2) * (abs(value) / span)
         x = left + gap * index + (gap - bar_w) / 2
         y = zero - bar_h if value >= 0 else zero
-        color = "#1a6396" if value >= 0 else "#9a4038"
+        color = CHART_UP if value >= 0 else CHART_DOWN
         parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{bar_w:.1f}" height="{max(bar_h, 1):.1f}" rx="3" fill="{color}"/>')
         label = _esc(item.get("label") or "")
         parts.append(
-            f'<text x="{x + bar_w / 2:.1f}" y="{height - 28}" text-anchor="end" transform="rotate(-40 {x + bar_w / 2:.1f} {height - 28})" font-size="10" fill="#1c2c3d" font-family="Segoe UI, sans-serif">{label}</text>'
+            f'<text x="{x + bar_w / 2:.1f}" y="{height - 28}" text-anchor="end" transform="rotate(-40 {x + bar_w / 2:.1f} {height - 28})" font-size="10" fill="{CHART_INK}" font-family="{CHART_FONT}">{label}</text>'
         )
     parts.append("</svg>")
     return "".join(parts)
@@ -290,7 +297,7 @@ def _empty(width: int, height: int, message: str) -> str:
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img">'
         f'<title>{message}</title>'
-        f'<rect width="{width}" height="{height}" fill="#f5f9fc"/>'
-        f'<text x="{width / 2}" y="{height / 2}" text-anchor="middle" fill="#5c6d7e" font-size="14" font-family="Georgia, serif">{message}</text>'
+        f'<rect width="{width}" height="{height}" fill="{CHART_BG}"/>'
+        f'<text x="{width / 2}" y="{height / 2}" text-anchor="middle" fill="{CHART_MUTED}" font-size="14" font-family="{CHART_FONT}">{message}</text>'
         "</svg>"
     )

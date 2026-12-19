@@ -24,8 +24,8 @@
 <p class="banner ok">{{ desk.refresh.message }}</p>
 {% endif %}
 
-{% if desk.totals %}
-<section class="totals">
+{% if desk.totals or desk.count %}
+<section class="kpi-row">
   {% for total in desk.totals %}
   <article class="card total-card">
     <p class="kicker">Total market value</p>
@@ -35,6 +35,18 @@
     {% endif %}
   </article>
   {% endfor %}
+  {% if desk.count %}
+  <article class="card kpi-card">
+    <p class="kicker">Tracked</p>
+    <p class="kpi-value">{{ desk.count }}</p>
+    <p>Names on the desk</p>
+  </article>
+  <article class="card kpi-card">
+    <p class="kicker">Review</p>
+    <p class="kpi-value">{{ desk.needs_note or 0 }}</p>
+    <p>Still need a first note</p>
+  </article>
+  {% endif %}
 </section>
 {% endif %}
 
@@ -52,11 +64,11 @@
     <p class="help">Value-weighted 20-session return for the largest industries.</p>
     <div class="chart chart-scroll">{{ desk.allocation.charts.industry_growth | safe }}</div>
   </article>
-  <article class="card chart-card">
+  <article class="card chart-card chart-wide">
     <p class="kicker">Growth</p>
     <h2>Industry revenue growth</h2>
     <p class="help">Value-weighted revenue growth from the latest company figures.</p>
-    <div class="chart chart-scroll">{{ desk.allocation.charts.industry_revenue | safe }}</div>
+    <div class="chart">{{ desk.allocation.charts.industry_revenue | safe }}</div>
   </article>
   <article class="card chart-card chart-wide">
     <p class="kicker">Growth</p>
@@ -117,7 +129,12 @@
         <td>{{ row.quantity }}</td>
         <td>{{ row.price }}</td>
         <td>{{ row.value }}</td>
-        <td>{{ row.share }}</td>
+        <td>
+          {{ row.share }}
+          {% if row.share_n %}
+          <span class="share-mini" aria-hidden="true"><i style="width: {{ (row.share_n * 100)|round(1) }}%"></i></span>
+          {% endif %}
+        </td>
         <td class="{{ row.change_class }}">{{ row.change }}</td>
         <td class="{{ row.trend_class }}">{{ row.trend }}{% if row.pattern != '—' %}<span>{{ row.pattern }}</span>{% endif %}</td>
         <td>{{ row.fund }}</td>
