@@ -2,31 +2,44 @@
 {% block content %}
 <section class="page-head">
   <div>
-    <p class="kicker">Library</p>
-    <h1>Upload filings and sheets</h1>
-    <p class="lede">Bring in an Excel workbook or a PDF. Fieldnote keeps the file and pulls out symbols, tables, and labeled figures you can save onto a tracked name.</p>
+    <p class="kicker">Holdings</p>
+    <h1>Upload a holdings sheet</h1>
+    <p class="lede">Each upload is stored as it is. The next step matches every row, then fills in the listing and the latest market price. A row that does not match stays in the error section so you can edit it and retry.</p>
   </div>
-  <a class="button" href="/upload/template">Download template</a>
 </section>
 
-<section class="card">
-  <form method="post" action="/upload" enctype="multipart/form-data" class="stack">
-    <div class="drop" data-drop>
-      <label class="sr-only" for="file">Workbook or PDF</label>
-      <input id="file" type="file" name="file" accept=".xls,.xlsx,.pdf" required>
-      <p data-file-label>Drop an .xls, .xlsx, or .pdf here, or choose a file.</p>
-      <p class="muted slim">Up to 15 MB. Expected columns include symbol, period, revenue, eps, pe, revenue_growth, roe, profit_margin, debt_to_equity, and price.</p>
-    </div>
-    <label>Attach to a tracked name
-      <select name="instrument_id">
-        <option value="">Detect from the file</option>
-        {% for item in instruments %}
-        <option value="{{ item.id }}">{{ item.symbol }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <button class="primary" type="submit">Store file</button>
-  </form>
+<section class="split">
+  <article class="card">
+    <p class="kicker">NSE name</p>
+    <h2>NSE name and QTY</h2>
+    <p class="help">Two columns: NSE name and QTY. The name can be an NSE symbol or a company name.</p>
+    <p><a href="/upload/template">Download NSE template</a></p>
+    <form method="post" action="/upload" enctype="multipart/form-data" class="stack">
+      <input type="hidden" name="kind" value="nse">
+      <div class="drop" data-drop>
+        <label class="sr-only" for="nse-file">NSE Excel file</label>
+        <input id="nse-file" type="file" name="file" accept=".xls,.xlsx" required>
+        <p data-file-label>Drop an .xls or .xlsx file here, or choose a file.</p>
+      </div>
+      <button class="primary" type="submit">Upload as is</button>
+    </form>
+  </article>
+
+  <article class="card">
+    <p class="kicker">ISIN</p>
+    <h2>ISIN no and QTY</h2>
+    <p class="help">Two columns: ISIN no and QTY. The ISIN is matched on the NSE list, then the BSE list.</p>
+    <p><a href="/upload/template?kind=isin">Download ISIN template</a></p>
+    <form method="post" action="/upload" enctype="multipart/form-data" class="stack">
+      <input type="hidden" name="kind" value="isin">
+      <div class="drop" data-drop>
+        <label class="sr-only" for="isin-file">ISIN Excel file</label>
+        <input id="isin-file" type="file" name="file" accept=".xls,.xlsx" required>
+        <p data-file-label>Drop an .xls or .xlsx file here, or choose a file.</p>
+      </div>
+      <button class="primary" type="submit">Upload as is</button>
+    </form>
+  </article>
 </section>
 
 <section>

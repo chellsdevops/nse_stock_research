@@ -6,6 +6,7 @@ __pycache__/
 .env
 uploads/*
 !uploads/.gitkeep
+data/
 *.egg-info/
 .idea/
 .vscode/

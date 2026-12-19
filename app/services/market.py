@@ -25,6 +25,14 @@ def _yahoo(symbol: str) -> str:
 
 
 def fetch_history(symbol: str) -> pd.DataFrame:
+    cleaned = (symbol or "").strip().upper()
+    if cleaned.endswith(".NS"):
+        try:
+            return _exchange_history(cleaned, "nse")
+        except MarketDataError:
+            return _exchange_history(cleaned[:-3] + ".BO", "bse")
+    if cleaned.endswith(".BO"):
+        return _exchange_history(cleaned, "bse")
     ticker = yf.Ticker(_yahoo(symbol))
     try:
         frame = ticker.history(period="2y", interval="1d", auto_adjust=True, actions=False)
@@ -32,7 +40,7 @@ def fetch_history(symbol: str) -> pd.DataFrame:
         raise MarketDataError(f"Price request failed: {exc}") from exc
     if frame is None or frame.empty:
         raise MarketDataError(
-            f"No daily prices came back for {symbol}. Use the Yahoo symbol, such as AAPL or RELIANCE.NS."
+            f"No daily prices came back for {symbol}. Use a symbol such as AAPL or RELIANCE.NS."
         )
 
     frame = frame.rename(columns=str.lower).reset_index()
@@ -51,6 +59,18 @@ def fetch_history(symbol: str) -> pd.DataFrame:
     if frame.empty:
         raise MarketDataError(f"Prices for {symbol} were empty after cleaning.")
     return frame[["date", "open", "high", "low", "close", "volume"]].reset_index(drop=True)
+
+
+def _exchange_history(symbol: str, exchange: str) -> pd.DataFrame:
+    from app.services.exchange import ExchangeDataError, bse_history, nse_history
+
+    try:
+        frame = nse_history(symbol) if exchange == "nse" else bse_history(symbol)
+    except ExchangeDataError as exc:
+        raise MarketDataError(str(exc)) from exc
+    if frame is None or frame.empty:
+        raise MarketDataError(f"No daily prices came back for {symbol}.")
+    return frame
 
 
 def fetch_profile_and_fundamentals(symbol: str) -> tuple[dict, dict]:

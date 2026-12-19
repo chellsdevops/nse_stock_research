@@ -93,7 +93,7 @@ def dashboard(db: Session, sort: str = "value", direction: str = "desc") -> dict
         sort = "value"
     if direction not in {"asc", "desc"}:
         direction = "desc"
-    holdings = _holding_book(db)
+    holdings = holding_book(db)
     instruments = db.scalars(select(Instrument).order_by(Instrument.symbol)).all()
     rows = []
     needs_note = 0
@@ -347,7 +347,9 @@ def _scan_view(extracted: dict, holdings: list[dict]) -> dict:
         score = raw.get("match_score")
         rows.append(
             {
-                "name": raw.get("name") or "—",
+                "index": raw.get("index") if raw.get("index") is not None else len(rows),
+                "name": raw.get("name") or raw.get("isin") or "—",
+                "isin": raw.get("isin") or "",
                 "symbol": raw.get("symbol") or "",
                 "matched_name": raw.get("matched_name") or "",
                 "weak": isinstance(score, (int, float)) and score < 0.75,
@@ -356,6 +358,7 @@ def _scan_view(extracted: dict, holdings: list[dict]) -> dict:
                 "live": money(raw.get("live_price"), "INR" if str(raw.get("symbol") or "").endswith((".NS", ".BO")) else "")
                 if raw.get("live_price") is not None
                 else "—",
+                "market_value": money(raw.get("market_value"), "INR") if raw.get("market_value") is not None else "—",
                 "gap": signed_ratio(gap),
                 "gap_class": ratio_class(gap),
                 "quality": raw.get("quality") if raw.get("quality") is not None else "—",
@@ -378,6 +381,17 @@ def _scan_view(extracted: dict, holdings: list[dict]) -> dict:
         "scan_progress": f"{scan.get('done') or 0} of {scan.get('total') or 0}",
         "scan_current": scan.get("current") or "",
         "scan_rows": rows,
+        "matched_rows": [row for row in rows if row["status"] == "scanned"],
+        "error_rows": [row for row in rows if row["status"] in {"unresolved", "failed"}],
+        "holding_kind": extracted.get("holding_kind") or ("isin" if holdings and holdings[0].get("kind") == "isin" else "nse"),
+        "uploaded_rows": [
+            {
+                "name": item.get("name") or "—",
+                "isin": item.get("isin") or "—",
+                "qty": num(item.get("quantity"), 0) if item.get("quantity") is not None else "—",
+            }
+            for item in holdings
+        ],
         "scan_summary": {
             "file_total": money(file_total, "INR") if rows else "—",
             "market_total": money(market_total, "INR") if rows else "—",
@@ -417,13 +431,19 @@ def _news_feed(db: Session, instrument_id: int | None = None, limit: int = 12) -
     return rows
 
 
-def _holding_book(db: Session) -> dict[str, dict]:
+def holding_book(db: Session) -> dict[str, dict]:
     documents = db.scalars(select(Document).order_by(Document.uploaded_at.desc())).all()
+    return book_from_scans(
+        [((document.extracted or {}).get("scan") or {}).get("rows") or [] for document in documents]
+    )
+
+
+def book_from_scans(scan_rows: list[list[dict]]) -> dict[str, dict]:
     book: dict[str, dict] = {}
-    for document in documents:
-        for row in ((document.extracted or {}).get("scan") or {}).get("rows") or []:
+    for rows in scan_rows:
+        for row in rows:
             symbol = row.get("symbol") or ""
-            if symbol and symbol not in book and row.get("quantity"):
+            if symbol and symbol not in book and row.get("quantity") is not None:
                 book[symbol] = row
     return book
 

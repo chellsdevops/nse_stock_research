@@ -20,9 +20,9 @@ The default database is `postgresql+psycopg://stocks:stocks@localhost:5432/stock
 
 Track a symbol such as `AAPL` or `RELIANCE.NS`. The home page lists each name with the last price, day change, trend, quality score, trend score, and the 90-session base case. Sort from the order control or the column headings.
 
-When a holdings sheet has been scanned, quantity times the latest price is the market value. Totals are kept separate by currency, so rupee holdings are not added to a dollar quote. The total is compared with the sheet value for the names that resolved.
+When a holdings sheet has been scanned, quantity times the latest price is the market value. The quantity stays on the home page after a later rate refresh. Totals are kept separate by currency, so rupee holdings are not added to a dollar quote. The total is compared with the sheet value for the names that resolved.
 
-**Refresh market** walks every tracked name in the background and saves a new price history, a fundamental snapshot, and the latest headlines. The page updates while that pass is running. Headlines are listed on the desk and again on each instrument.
+The check on an uploaded sheet refreshes each matched name as it is saved. **Refresh market** later walks every tracked name in the background and saves a new price history, a fundamental snapshot, and the latest headlines. Quantities from the uploaded sheets stay on the home page. The page updates while that pass is running. Headlines are listed on the desk and again on each instrument.
 
 ## Instrument
 
@@ -36,7 +36,7 @@ The balance sheet on that page is read across the last four published columns. T
 
 ## What a price refresh stores
 
-- Adjusted daily bars for about two years. Bars are replaced on the next refresh. Snapshots, projections, uploads, and notes are kept.
+- Daily bars for about two years. NSE and BSE symbols use the exchange closing prices. Other symbols still use Yahoo. Bars are replaced on the next refresh. Snapshots, projections, uploads, and notes are kept.
 - A fundamental snapshot from Yahoo when the feed returns figures. Quality is scored only on the figures that are present.
 - A technical snapshot: moving averages, RSI, MACD, Bollinger band, ATR, 20-session high and low, a named pattern, and a trend score. The trend score measures how strongly the recent structure agrees. It is not a buy rating.
 - Three scenarios, at 30, 90, and 180 sessions, sharing one timestamp.
@@ -45,9 +45,14 @@ The scenario is a one-standard-deviation lognormal band. Drift is 40% recent log
 
 ## Uploads
 
-Use `.xls`, `.xlsx`, or `.pdf`, up to 15 MB. A fundamentals template is on the upload page. Ratio fields are decimals (`0.15` for 15%); a trailing `%` is converted. Saving that form writes a fundamental snapshot with source `upload`.
+Use an Excel file, `.xls` or `.xlsx`, up to 15 MB. There are two uploads, and each template is on the upload page.
 
-A holdings sheet is separate. It is recognized from columns such as ISIN, description, quantity, and market rate in rupees. **Scan** resolves each company name to a listing, preferring NSE or BSE when the ISIN starts with `IN`, then stores the live price, fundamentals, and trend beside the sheet quantity. Names with no current listing stay unresolved. The review page shows file value, live value, and the gap.
+- `NSE name` and `QTY`. The name can be an NSE symbol or a company name.
+- `ISIN no` and `QTY`.
+
+The upload is stored as it is and shown as those two columns. The check then matches each row against the exchange lists, not Yahoo. An NSE symbol or company name is matched on the NSE equity list. An ISIN is matched on that NSE list, and on the BSE scrip list only when NSE has no row for it. Daily prices for `.NS` and `.BO` symbols come from the exchange bhavcopy files. A match saves the symbol, the latest market price, quantity times that price, and the quality and trend.
+
+A row that does not match is listed in the error section. Edit the NSE name or the ISIN there and retry that row.
 
 ## Research
 

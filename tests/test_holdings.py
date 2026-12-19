@@ -1,35 +1,35 @@
 import pandas as pd
 
+from app.desk import book_from_scans
 from app.services.holdings import holdings_from_frame
 from app.services.resolve import choose_quote, name_score
 
 
-def test_holdings_sheet_keeps_every_company_and_its_rupee_price():
+def test_holdings_sheet_keeps_the_nse_name_and_quantity():
     frame = pd.DataFrame(
         [
-            {
-                "ISIN": "INE263A01024",
-                "ISIN Description": "Bharat Electronics Limited",
-                "Quantity": 600,
-                "Market Rate": 412.8,
-                "Value in Rupees": 247680,
-            },
-            {
-                "ISIN": "",
-                "ISIN Description": "Total",
-                "Quantity": 600,
-                "Market Rate": 1,
-                "Value in Rupees": 1,
-            },
+            {"NSE name": "RELIANCE", "QTY": 80},
+            {"NSE name": "Total", "QTY": 80},
         ]
     )
     rows = holdings_from_frame(frame)
     assert len(rows) == 1
-    assert rows[0]["name"] == "Bharat Electronics Limited"
-    assert rows[0]["isin"] == "INE263A01024"
-    assert rows[0]["quantity"] == 600
-    assert rows[0]["file_price"] == 412.8
-    assert rows[0]["file_value"] == 247680
+    assert rows[0]["name"] == "RELIANCE"
+    assert rows[0]["quantity"] == 80
+
+
+def test_isin_sheet_keeps_the_isin_and_quantity():
+    frame = pd.DataFrame(
+        [
+            {"ISIN no": "INE002A01018", "QTY": 80},
+            {"ISIN no": "Total", "QTY": 80},
+        ]
+    )
+    rows = holdings_from_frame(frame, kind="isin")
+    assert len(rows) == 1
+    assert rows[0]["isin"] == "INE002A01018"
+    assert rows[0]["quantity"] == 80
+    assert rows[0]["kind"] == "isin"
 
 
 def test_fundamentals_template_is_not_treated_as_a_holding():
@@ -66,6 +66,18 @@ def test_abbreviation_prefers_the_nse_symbol_over_a_lookalike():
     )
     assert chosen["symbol"] == "GSFC.NS"
     assert name_score("GSFC Limited", "GSFCI      280105") < 0.52
+
+
+def test_latest_upload_quantity_stays_on_the_matched_symbol():
+    book = book_from_scans(
+        [
+            [{"symbol": "DRREDDY.NS", "quantity": 20}],
+            [{"symbol": "DRREDDY.NS", "quantity": 70}, {"symbol": "INFY.NS", "quantity": 30}],
+        ]
+    )
+    assert book["DRREDDY.NS"]["quantity"] == 20
+    assert book["INFY.NS"]["quantity"] == 30
+    assert "DRREDDY.BO" not in book
 
 
 def test_weak_names_are_not_forced_onto_a_listing():

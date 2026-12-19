@@ -64,6 +64,81 @@ def choose_quote(query: str, quotes: list[dict], prefer_india: bool = False) -> 
     return max(pool, key=rank)
 
 
+def resolve_isin(isin: str) -> dict | None:
+    from app.services.exchange import bse_listings, nse_listings
+
+    code = (isin or "").strip().upper().replace(" ", "")
+    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", code):
+        return None
+    nse = nse_listings()
+    hit = nse[nse["isin"] == code]
+    if not hit.empty:
+        row = hit.iloc[0]
+        return {
+            "symbol": f"{row['symbol']}.NS",
+            "matched_name": row["name"] or row["symbol"],
+            "match_score": 1.0,
+            "exchange": "NSE",
+        }
+    bse = bse_listings()
+    hit = bse[bse["isin"] == code]
+    if hit.empty:
+        return None
+    row = hit.iloc[0]
+    return {
+        "symbol": f"{row['symbol']}.BO",
+        "matched_name": row["name"] or row["symbol"],
+        "match_score": 1.0,
+        "exchange": "BSE",
+    }
+
+
+def resolve_nse(name: str) -> dict | None:
+    from app.services.exchange import nse_listings
+
+    token = " ".join((name or "").split())
+    if not token:
+        return None
+    listings = nse_listings()
+    symbol = _nse_symbol(token)
+    if symbol:
+        code = symbol[:-3]
+        hit = listings[listings["symbol"] == code]
+        if hit.empty:
+            return None
+        row = hit.iloc[0]
+        return {
+            "symbol": symbol,
+            "matched_name": row["name"] or code,
+            "match_score": 1.0,
+            "exchange": "NSE",
+        }
+    best = None
+    best_score = 0.0
+    for row in listings.itertuples(index=False):
+        score = name_score(token, row.name)
+        if score > best_score:
+            best_score = score
+            best = row
+    if best is None or best_score < 0.52:
+        return None
+    return {
+        "symbol": f"{best.symbol}.NS",
+        "matched_name": best.name or best.symbol,
+        "match_score": round(best_score, 3),
+        "exchange": "NSE",
+    }
+
+
+def _nse_symbol(name: str) -> str:
+    token = name.strip().upper()
+    if token.endswith(".NS"):
+        token = token[:-3]
+    if " " in token or not re.fullmatch(r"[A-Z0-9][A-Z0-9&.-]{0,19}", token):
+        return ""
+    return f"{token}.NS"
+
+
 def resolve_listing(name: str, isin: str = "", prefer_india: bool = False) -> dict | None:
     import yfinance as yf
 

@@ -13,7 +13,7 @@ from openpyxl import Workbook
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import ALLOWED_EXTENSIONS, MAX_UPLOAD_BYTES, UPLOAD_DIR
+from app.config import MAX_UPLOAD_BYTES, UPLOAD_DIR
 from app.database import get_db
 from app.desk import (
     dashboard,
@@ -104,7 +104,7 @@ def add_instrument(
 ):
     cleaned = _symbol(symbol)
     if not SYMBOL_RE.fullmatch(cleaned):
-        return _redirect("/", err="Use a Yahoo symbol such as AAPL or RELIANCE.NS.")
+        return _redirect("/", err="Use a symbol such as AAPL or RELIANCE.NS.")
     existing = db.scalar(select(Instrument).where(Instrument.symbol == cleaned))
     destination = next if next.startswith("/") and not next.startswith("//") else f"/instruments/{quote(cleaned)}"
     if existing:
@@ -210,32 +210,25 @@ def upload_page(request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/upload/template")
-def upload_template():
+def upload_template(kind: str = "nse"):
     book = Workbook()
     sheet = book.active
-    sheet.title = "fundamentals"
-    sheet.append(
-        [
-            "symbol",
-            "period",
-            "revenue",
-            "eps",
-            "pe",
-            "revenue_growth",
-            "profit_margin",
-            "roe",
-            "debt_to_equity",
-            "price",
-        ]
-    )
-    sheet.append(["DEMO", "2024", 1000000, 2.5, 18, 0.12, 0.18, 0.21, 0.4, 50])
+    sheet.title = "holdings"
+    if kind == "isin":
+        sheet.append(["ISIN no", "QTY"])
+        sheet.append(["INE002A01018", 10])
+        filename = "fieldnote-isin-template.xlsx"
+    else:
+        sheet.append(["NSE name", "QTY"])
+        sheet.append(["RELIANCE", 10])
+        filename = "fieldnote-template.xlsx"
     stream = BytesIO()
     book.save(stream)
     stream.seek(0)
     return StreamingResponse(
         stream,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="fieldnote-template.xlsx"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
@@ -243,12 +236,13 @@ def upload_template():
 def upload_file(
     file: UploadFile = File(...),
     instrument_id: str = Form(""),
+    kind: str = Form("nse"),
     db: Session = Depends(get_db),
 ):
     original = file.filename or "upload"
     suffix = "." + original.rsplit(".", 1)[-1].lower() if "." in original else ""
-    if suffix not in ALLOWED_EXTENSIONS:
-        return _redirect("/upload", err="Upload an .xls, .xlsx, or .pdf file.")
+    if suffix not in {".xls", ".xlsx"}:
+        return _redirect("/upload", err="Upload an Excel file.")
     content = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
         return _redirect("/upload", err="That file is larger than 15 MB.")
@@ -273,11 +267,21 @@ def upload_file(
     )
     try:
         extracted = parse_upload(path)
+        if kind == "isin":
+            from app.services.holdings import holdings_from_workbook
+
+            extracted["holdings"] = holdings_from_workbook(path, kind="isin")
+        holdings = extracted.get("holdings") or []
+        extracted["holding_kind"] = "isin" if kind == "isin" or (holdings and holdings[0].get("kind") == "isin") else "nse"
         document.extracted = extracted
-        if extracted.get("facts") or extracted.get("sheets") or extracted.get("excerpt"):
-            document.parse_status = "parsed"
+        if holdings:
+            document.parse_status = "uploaded"
         else:
-            document.parse_status = "empty"
+            document.parse_status = "failed"
+            if extracted["holding_kind"] == "isin":
+                document.parse_error = "The sheet needs two columns: ISIN no and QTY."
+            else:
+                document.parse_error = "The sheet needs two columns: NSE name and QTY."
         if document.instrument_id is None and extracted.get("symbols"):
             match = db.scalar(select(Instrument).where(Instrument.symbol == extracted["symbols"][0]))
             if match is not None:
@@ -313,8 +317,34 @@ def scan_document(document_id: int, db: Session = Depends(get_db)):
         return _redirect(f"/documents/{document_id}", msg="A scan of this file is already running.")
     return _redirect(
         f"/documents/{document_id}",
-        msg="Scan started. Each name is saved as it finishes, and this page refreshes.",
+        msg="Match started. Each row is saved as it finishes, and this page refreshes.",
     )
+
+
+@router.post("/documents/{document_id}/rows/{index}/retry")
+def retry_holding_row(
+    document_id: int,
+    index: int,
+    nse_name: str = Form(""),
+    isin: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    document = db.get(Document, document_id)
+    if document is None:
+        raise HTTPException(status_code=404)
+    from app.services.scan import retry_holding, scan_running
+
+    kind = ((document.extracted or {}).get("holding_kind") or "nse")
+    if scan_running(document_id):
+        wait = "Wait for the ISIN check to finish before retrying a row." if kind == "isin" else "Wait for the NSE check to finish before retrying a name."
+        return _redirect(f"/documents/{document_id}", err=wait)
+    state = retry_holding(document_id, index, isin or nse_name)
+    if state == "empty":
+        return _redirect(f"/documents/{document_id}", err="Enter a value before retrying.")
+    if state != "ok":
+        return _redirect(f"/documents/{document_id}", err="That row could not be retried.")
+    done = "Retried the edited ISIN." if kind == "isin" else "Retried the edited NSE name."
+    return _redirect(f"/documents/{document_id}", msg=done)
 
 
 @router.get("/documents/{document_id}")

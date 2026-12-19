@@ -319,6 +319,8 @@ label { font-size: 0.85rem; color: var(--muted); }
 }
 .drop.dropping { border-color: var(--green); background: var(--green-soft); }
 .drop input { margin-top: 8px; }
+.retry { margin: 12px 0 18px; }
+.retry label { display: block; margin: 8px 0; }
 .proj-base { font-family: "Palatino Linotype", Palatino, Georgia, serif; font-size: 2rem; margin: 0; }
 .proj-price { font-size: 1.05rem; }
 .range {

@@ -13,10 +13,57 @@ from app.models import FundamentalSnapshot, Instrument, PriceBar, Projection, Te
 from app.services.holdings import holdings_from_workbook
 from app.services.patterns import LABELS
 from app.services.pipeline import refresh_instrument
-from app.services.resolve import resolve_listing
+from app.services.resolve import resolve_isin, resolve_nse
 
 _lock = threading.Lock()
 _running: set[int] = set()
+
+
+def scan_running(document_id: int) -> bool:
+    with _lock:
+        return document_id in _running
+
+
+def retry_holding(document_id: int, index: int, name: str) -> str:
+    db = SessionLocal()
+    try:
+        from app.models import Document
+
+        document = db.get(Document, document_id)
+        if document is None:
+            return "missing"
+        extracted = dict(document.extracted or {})
+        holdings = list(extracted.get("holdings") or [])
+        if index < 0 or index >= len(holdings):
+            return "missing"
+        cleaned = " ".join((name or "").split())
+        if not cleaned:
+            return "empty"
+        holdings[index] = dict(holdings[index])
+        if holdings[index].get("kind") == "isin" or (holdings[index].get("isin") and not holdings[index].get("name")):
+            holdings[index]["isin"] = cleaned.upper().replace(" ", "")
+            holdings[index]["kind"] = "isin"
+        else:
+            holdings[index]["name"] = cleaned
+        holdings[index].pop("symbol", None)
+        scan = dict(extracted.get("scan") or {})
+        rows = list(scan.get("rows") or [])
+        while len(rows) < len(holdings):
+            rows.append({})
+        previous = rows[index].get("symbol") or ""
+        rows[index] = _one(db, holdings[index])
+        rows[index]["index"] = index
+        current = rows[index].get("symbol") or ""
+        scan["rows"] = rows
+        scan["status"] = scan.get("status") or "done"
+        scan["total"] = len(holdings)
+        scan["done"] = len([row for row in rows if row.get("status")])
+        _write(db, document, scan, holdings)
+        if previous and previous != current:
+            _retire_replaced(db, [previous], [current])
+        return "ok"
+    finally:
+        db.close()
 
 
 def start_scan(document_id: int) -> str:
@@ -52,6 +99,10 @@ def _scan(db: Session, document_id: int) -> None:
     if document is None:
         return
     holdings = _targets(document)
+    previous = [
+        row.get("symbol") or ""
+        for row in ((document.extracted or {}).get("scan") or {}).get("rows") or []
+    ]
     scan = {
         "status": "running",
         "total": len(holdings),
@@ -61,15 +112,19 @@ def _scan(db: Session, document_id: int) -> None:
     }
     _write(db, document, scan, holdings)
     for holding in holdings:
-        label = holding.get("name") or holding.get("symbol") or "Name"
+        label = holding.get("name") or holding.get("isin") or holding.get("symbol") or "Name"
         scan["current"] = label
         _write(db, document, scan, holdings)
-        scan["rows"].append(_one(db, holding))
+        row = _one(db, holding)
+        row["index"] = len(scan["rows"])
+        scan["rows"].append(row)
         scan["done"] = len(scan["rows"])
         _write(db, document, scan, holdings)
     scan["status"] = "done"
     scan["current"] = ""
     _write(db, document, scan, holdings)
+    current = [row.get("symbol") or "" for row in scan["rows"]]
+    _retire_replaced(db, previous, current)
 
 
 def _one(db: Session, holding: dict) -> dict:
@@ -94,14 +149,15 @@ def _one(db: Session, holding: dict) -> dict:
     }
     try:
         if not row["symbol"]:
-            match = resolve_listing(
-                row["name"],
-                row["isin"],
-                prefer_india=(row["isin"] or "").startswith("IN"),
-            )
+            if holding.get("kind") == "isin" or (row["isin"] and not row["name"]):
+                match = resolve_isin(row["isin"])
+                missing = "No listing matched this ISIN. Edit the ISIN and retry."
+            else:
+                match = resolve_nse(row["name"])
+                missing = "No NSE listing matched this name. Edit the NSE name and retry."
             if match is None:
                 row["status"] = "unresolved"
-                row["error"] = "No NSE or BSE listing matched this name."
+                row["error"] = missing
                 return row
             row["symbol"] = match["symbol"]
             row["matched_name"] = match["matched_name"]
@@ -110,13 +166,20 @@ def _one(db: Session, holding: dict) -> dict:
         if instrument is None:
             instrument = Instrument(
                 symbol=row["symbol"],
-                name=(row["name"] or row["symbol"])[:200],
+                name=(row["name"] or row["matched_name"] or row["symbol"])[:200],
                 currency="INR" if row["symbol"].endswith((".NS", ".BO")) else "USD",
             )
             db.add(instrument)
-            db.commit()
+            db.flush()
         refresh_instrument(db, instrument)
         db.commit()
+        try:
+            from app.services.crawl import refresh_company_page
+
+            refresh_company_page(db, instrument, force=False)
+        except Exception:
+            db.rollback()
+        instrument = db.scalar(select(Instrument).where(Instrument.symbol == row["symbol"]))
         _fill_market(db, instrument, row)
         row["status"] = "scanned"
     except Exception as exc:
@@ -166,6 +229,24 @@ def _fill_market(db: Session, instrument: Instrument, row: dict) -> None:
         row["projection"] = projection.expected_return
     if instrument.name:
         row["matched_name"] = row["matched_name"] or instrument.name
+
+
+def _retire_replaced(db: Session, previous: list[str], current: list[str]) -> None:
+    from app.models import Document
+
+    held = {symbol for symbol in current if symbol}
+    for document in db.scalars(select(Document)).all():
+        for row in ((document.extracted or {}).get("scan") or {}).get("rows") or []:
+            symbol = row.get("symbol") or ""
+            if symbol:
+                held.add(symbol)
+    for symbol in previous:
+        if not symbol or symbol in held:
+            continue
+        instrument = db.scalar(select(Instrument).where(Instrument.symbol == symbol))
+        if instrument is not None:
+            db.delete(instrument)
+    db.commit()
 
 
 def _targets(document) -> list[dict]:
